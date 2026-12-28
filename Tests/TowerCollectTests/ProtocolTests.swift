@@ -277,6 +277,25 @@ let testFixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().d
         #expect(try JSONDecoder().decode(DashShow.self, from: Data(#"{"view":0,"capture":0,"infoType":0,"trendSection":0,"detail":-1,"pick":0,"seq":4}"#.utf8)).from == nil)
     }
 
+    // 2026-12-28: the queue's first battle took the place of one asked for from Start that waited in the tool. The
+    // tool now says when one waits, and the queue holds back for one it did not give.
+    @Test func aBattleAskedForThatWaitsIsSaidInTheStatusAndNoneIsLeftOut() throws {
+        let (tier, tournament) = (driver.nextTier, driver.nextTournament)
+        defer { (driver.nextTier, driver.nextTournament) = (tier, tournament) }
+        (driver.nextTier, driver.nextTournament) = (nil, nil)
+        #expect(!startWaits())
+        driver.nextTier = 7
+        #expect(startWaits())
+        (driver.nextTier, driver.nextTournament) = (nil, 0)
+        #expect(startWaits())
+        let model = fixtureModel()
+        var facts = RemoteFacts()
+        #expect(model.remoteStatus(facts: facts).startNext == nil)
+        #expect(!String(decoding: dashboardLine(RemoteStatusLine(status: model.remoteStatus(facts: facts))), as: UTF8.self).contains("startNext"))
+        facts.startNext = true
+        #expect(model.remoteStatus(facts: facts).startNext == true)
+    }
+
     /// What the Mac agent is told, a line of each kind, kept beside the frames: the agent's tests
     /// read the same lines and hold them to the shapes in remote/protocol/protocol.ts, so a field
     /// added here and not there fails there.
@@ -292,6 +311,7 @@ let testFixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().d
             (facts.upgradePreset, facts.upgradePresetWhy, facts.perksSet) = ("Farm", "the card preset in use is Farm", RemotePerksSet(preset: "Farm", done: true, banSlots: 3, rankSlots: 7))
             facts.upgradePresetPerks = [RemotePerks(preset: "Farm", ban: ["x1.80 Coins, but Tower Max Health -70%"], rank: ["Perk Wave Requirement -20.00%", "x1.15 All Coin Bonuses"])]
             (facts.workshopPreset, facts.workshopPresetNext, facts.workshopPresets) = ("Farm", "Dissonant", ["Farm", "Dissonant"])
+            facts.startNext = true
             let at = Date(timeIntervalSince1970: 1_800_002_560)
             var said = Data()
             said += dashboardLine(RemoteHello(pid: 4242, mode: "capture", folder: "/runs/out/play320", version: "0.2.7", commit: "a5ced3c"))

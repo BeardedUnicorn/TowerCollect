@@ -156,7 +156,10 @@ shown to be one's own, by the link in an email, before it is let in.
   place (`queueEdit`; since 2026-12-23); Start is then as it was. Each battle is played with the cards, the Workshop, the upgrades and the switches it was queued
   with: the cards and the Workshop are set at the main menu before it, the rest as it starts. Behind a Dissonant run or a tournament
   no cards are named unless they are chosen, as the tool goes back to the farm's. The card says what is being recorded, and what comes after the last. The dashboard and Live say what is next ("Next: Tier 9 · 2 more"). The tool holds one battle to
-  come; the agent keeps the list, and hands over the next one as a battle starts (`remote/agent/src/queue.ts`). **Auto-restart is off
+  come; the agent keeps the list, and hands over the next one as a battle starts (`remote/agent/src/queue.ts`). A battle asked for
+  from Start that still waits for the battle in hand to end is played first (since 2026-12-28): the tool's status says one waits
+  (`startNext`), the queue hands its first over once that battle has started, and its line says "After the battle asked for: Tier 9 · 2
+  more" until then. Continue hands the queue's first over in its place. **Auto-restart is off
   while battles are queued** (since 2026-12-23): the agent turns it off once the tool has the queue's battle, or the queue waits, and its
   switch is greyed. After the last the game goes to its main menu and the tool stops; it can be turned on again once the queue is
   empty. A tournament that is the last goes back to the farm it broke into for one battle more. While the queue waits, the tool stops when the battle in hand ends.

@@ -816,7 +816,7 @@ export function Dashboard({ data, viewer, onStart, onHistory, onSetup, onRetry, 
           <button type="button" onClick={() => viewer.step('battleAfter')} aria-label="the battle after" title="The battle after  ]"><Chevron /></button>
         </span>
         <span className="grow" />
-        {!away && <NextUp queue={plansOf(remote.agent).queue} onOpen={() => onStart?.()} />}
+        {!away && <NextUp queue={plansOf(remote.agent).queue} status={remote.status} onOpen={() => onStart?.()} />}
         <LogsButton open={ui.logs} news={news} name="Logs" onClick={() => setUi((before) => ({ ...before, logs: !before.logs, logFilter: before.logs ? before.logFilter : logAll }))} />
         <button type="button" className="text-button" onClick={() => setHelp(true)}>Keys<kbd aria-hidden="true">?</kbd></button>
       </div>

@@ -1,5 +1,5 @@
 import type { RemoteStatus } from '@towercollect/protocol';
-import { battleOf, playedWith, queueWords, type QueueEntry } from '@towercollect/protocol/plans';
+import { battleOf, playedWith, queueBehindStart, queueWords, type QueueEntry } from '@towercollect/protocol/plans';
 import { count } from '../blocks/format';
 import type { Plans } from '../plans';
 import type { RemoteActions } from '../remote';
@@ -68,8 +68,9 @@ export function Queue({ queue, actions, online, busy, attached, inHand = null, e
 }
 
 /// The queue in a line, wherever the run is watched: "Next: Tier 9 · 2 more", or that it waits. A press opens Start.
-export function NextUp({ queue, onOpen }: { queue: Plans['queue']; onOpen: () => void }) {
-  const words = queueWords(queue);
+/// `status` is the run in hand's, for a battle asked for from Start that comes before the queue's first.
+export function NextUp({ queue, status, onOpen }: { queue: Plans['queue']; status?: { startNext?: boolean | null } | null; onOpen: () => void }) {
+  const words = queueWords(queue, queueBehindStart(queue, status));
   if (!words) return null;
   return (
     <button type="button" className={'next-up' + (queue.waiting ? ' waits' : '')} onClick={onOpen} title={queue.waiting ? `The queue is waiting. ${said(queue.waiting)}. Open Start to go on with it` : 'The queue of battles, on Start'}>

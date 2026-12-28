@@ -245,7 +245,7 @@ export function Live({ go }: { go: (tab: 'start' | 'history') => void }) {
       )}
       {!status && phase === 'none' && last && <LastRun run={last} onOpen={() => go('history')} />}
 
-      <NextUp queue={plans.queue} onOpen={() => go('start')} />
+      <NextUp queue={plans.queue} status={now_.status} onOpen={() => go('start')} />
 
       {/* (While the Mac is offline that says more.) */}
       {agent?.online && agent.pushFailingSince != null && <AlertsUnsent since={agent.pushFailingSince} clockOffset={data.clockOffset} />}

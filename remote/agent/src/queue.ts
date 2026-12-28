@@ -66,6 +66,15 @@ export class BattleQueue {
   /// for a battle is given the next. (Not a capture just started for a battle asked for by hand, which may say it
   /// waits a moment before it starts that battle itself: the queue's would be started in its place.)
   private engaged = false;
+  /// What waits in the tool for the battle in hand to end is a battle of this queue: it was handed over, or the
+  /// capture was started with it. One that waits there and is not (`startNext` in the tool's status, with this
+  /// false) was asked for by hand, from Start: it is played first, and the queue's first is handed over once it has
+  /// started (since 2026-12-28). `byHand` says as much of a start this agent passed on with the queue filled; this
+  /// goes by the tool's own word, so it also holds for a capture started for a battle that found one in hand, and
+  /// for a battle queued after the start by hand. Until then the queue's first took such a battle's place: on
+  /// 2026-12-28 a capture was started for "Tier 7 next" with a battle in hand, Tier 15 and Tier 7 were queued, and
+  /// Start's Tier 7 was never played.
+  private gave = false;
 
   constructor(private parts: QueueParts) {}
 
@@ -155,6 +164,7 @@ export class BattleQueue {
         const turn = this.turn;
         const said = await this.parts.ask('start', { kind: 'inHand', when: 'next' });
         if (!said.done) return said;
+        this.gave = false;
         if (turn === this.turn) await this.putBack();
       }
       this.entries = this.entries.filter((each) => each.id !== id);
@@ -185,6 +195,7 @@ export class BattleQueue {
   /// Continue, with none: a capture is being started with the first entry.
   startedWith(entry: QueueEntry) {
     this.engaged = true;
+    this.gave = true;
     this.turn += 1;
     this.waiting = null;
     this.next = entry.id;
@@ -220,6 +231,7 @@ export class BattleQueue {
     if (by === 'seen') return;
     this.turn += 1;
     this.byHand = false;
+    this.gave = false;
     this.notBefore = Date.now() + (this.parts.settleMs ?? 15_000);
     const entry = this.entries.find((each) => each.id === this.next);
     if (!entry) return;
@@ -257,6 +269,7 @@ export class BattleQueue {
     this.turn += 1;
     this.next = null;
     this.given = {};
+    this.gave = false;
     if (kind === 'inHand') return this.stand('The current battle was asked for alone', false);
     this.byHand = true;
     this.parts.changed();
@@ -265,7 +278,7 @@ export class BattleQueue {
   /// The capture has gone. `over`: it is not on its way back.
   gone(over: boolean) {
     this.waitsForBattle = false;
-    if (over) this.engaged = false;
+    if (over) { this.engaged = false; this.gave = false; }
     this.turn += 1;
     this.given = {};
     this.byHand = false;
@@ -314,6 +327,9 @@ export class BattleQueue {
     if (!entry || this.waiting !== null || this.next !== null || this.byHand || !this.parts.attached()) return false;
     if (this.refusedNow(entry)) return false;
     if (asked) return true;
+    // A battle asked for by hand waits in the tool: it is played first (`gave`). Continue, above, is the player's
+    // word that the queue's comes now.
+    if (status?.startNext === true && !this.gave) return false;
     if (status?.driving !== true) return false;
     return (status.state === 'capturing' && status.wave != null && Date.now() >= this.notBefore) || (this.waitsForBattle && status.state === 'starting');
   }
@@ -348,6 +364,7 @@ export class BattleQueue {
       return;
     }
     this.next = entry.id;
+    this.gave = true;
     this.engaged = true;
     this.restartOff();
     this.parts.changed();

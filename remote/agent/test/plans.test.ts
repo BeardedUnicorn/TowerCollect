@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { CommandArgs, ToTool } from '@towercollect/protocol';
-import { alertWanted, everyAlert, goalStanding, goalForPhones, type PlansSaid } from '@towercollect/protocol/plans';
+import { alertWanted, everyAlert, goalStanding, goalForPhones, queueBehindStart, queueWords, type PlansSaid } from '@towercollect/protocol/plans';
 import { setupAsked } from '../src/rules.ts';
 import { aTool, anAgent, pause, status } from './fakes.ts';
 
@@ -580,6 +580,46 @@ test('a battle asked for by hand comes before the queue, which goes on behind it
   await pause(60);
   assert.equal(asked(tool, 'start').at(-1)?.tier, 9);
   await agent.leave();
+});
+
+// 2026-12-28: a capture was started for "Tier 7 next" and found a Tier 7 battle in hand, so Start's battle waited in
+// the tool. Tier 15 and Tier 7 were then queued, the queue's Tier 15 was handed over in its place, and Start's
+// Tier 7 was never played.
+test('a battle the tool says is waiting, and the queue did not give it, is played before the queue', async () => {
+  const { agent, store, tap, socketFile } = await anAgent(undefined, { queueSettleMs: 0 });
+  const tool = await aTool(socketFile, 'capture');
+  answering(tool);
+  await tool.say(running({ tier: 7, wave: 1056, startNext: true }));
+  await tap('queueAdd', tier('a', 15));
+  await tap('queueAdd', tier('b', 7));
+  await pause(120);
+  assert.deepEqual(asked(tool, 'start'), []);
+  assert.equal(plans(store).queue?.entries.length, 2);
+  assert.equal(plans(store).queue?.next ?? null, null);
+  // Start's battle begins: nothing waits in the tool now, and the queue's first is asked for behind it.
+  await tool.say(started('BATTLE'));
+  await tool.say(running({ battle: 2, tier: 7, wave: 1 }));
+  await pause(60);
+  assert.deepEqual(asked(tool, 'start'), [{ kind: 'battle', when: 'next', tier: 15, upgrades: 'auto' }]);
+  assert.equal(plans(store).queue?.next, 'a');
+  // The tool now says one waits, and it is the queue's own: changed in the queue, it is given again.
+  await tool.say(running({ battle: 2, tier: 7, wave: 40, startNext: true }));
+  await tap('queueEdit', tier('a', 16));
+  await pause(120);
+  assert.equal(asked(tool, 'start').at(-1)?.tier, 16);
+  await agent.leave();
+});
+
+test('the queue\'s line says so while a battle asked for from Start comes before its first', () => {
+  const queue = { entries: [{ id: 'a', start: { kind: 'battle' as const, tier: 15 } }, { id: 'b', start: { kind: 'battle' as const, tier: 7 } }], next: null, waiting: null };
+  assert.equal(queueWords(queue), 'Next: Tier 15 · 1 more');
+  assert.equal(queueBehindStart(queue, { startNext: true }), true);
+  assert.equal(queueWords(queue, queueBehindStart(queue, { startNext: true })), 'After the battle asked for: Tier 15 · 1 more');
+  // The one that waits is the queue's own, or none waits, or the tool is one from before it said: as it was.
+  assert.equal(queueBehindStart({ ...queue, next: 'a' }, { startNext: true }), false);
+  assert.equal(queueBehindStart(queue, {}), false);
+  assert.equal(queueBehindStart(queue, null), false);
+  assert.equal(queueBehindStart({ entries: [], next: null, waiting: null }, { startNext: true }), false);
 });
 
 // MARK: - The goal, and the alerts

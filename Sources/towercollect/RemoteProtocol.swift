@@ -64,6 +64,9 @@ struct RemoteStatus: Codable, Sendable, Equatable {
     /// The Workshop preset in use, and one asked for during a battle, taken as the card preset is.
     var workshopPreset: String? = nil
     var workshopPresetNext: String? = nil
+    /// A battle asked for waits for the battle in hand to end (`startWaits`; since 2026-12-28): true while one
+    /// does, and absent otherwise. The agent's queue hands nothing over in the place of one it did not give.
+    var startNext: Bool? = nil
     /// The tab the Dissonant run in hand goes without ("on" when not known), or nil for a usual battle.
     var dissonant: String? = nil
     var upgradePreset: String? = nil
@@ -285,6 +288,8 @@ struct RemoteFacts: Sendable, Equatable {
     var workshopPreset: String? = nil
     /// The Workshop preset waiting for the main menu (`driver.nextWorkshop`).
     var workshopPresetNext: String? = nil
+    /// A battle asked for waits for the battle in hand to end (`tellStartNext`).
+    var startNext = false
     var workshopPresets: [String] = []
     var upgradePreset: String? = nil
     var upgradePresetWhy: String? = nil
@@ -421,6 +426,7 @@ extension CaptureModel {
         said.cardPresetNext = facts.cardPresetNext
         said.workshopPreset = facts.workshopPreset
         said.workshopPresetNext = facts.workshopPresetNext
+        if facts.startNext, !replaying { said.startNext = true }
         said.dissonant = facts.dissonant
         // The battle in hand's own account, as the Battles page has it.
         if let summary = battles.indices.contains(battle - 1) ? battles[battle - 1] : battles.last {

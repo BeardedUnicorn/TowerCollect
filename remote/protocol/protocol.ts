@@ -145,6 +145,9 @@ export interface RemoteStatus {
   /// (since 2026-12-17; absent from an older tool).
   workshopPreset?: string | null;
   workshopPresetNext?: string | null;
+  /// A battle asked for waits in the tool for the battle in hand to end (since 2026-12-28): true while one does,
+  /// absent otherwise and from a tool before that. The queue hands nothing over in the place of one it did not give.
+  startNext?: boolean | null;
   /// The tab the Dissonant run in hand goes without ("Utility"; "on" when not known), or null for a usual battle.
   dissonant?: string | null;
   upgradePreset?: string | null;
@@ -945,7 +948,7 @@ export type ToMac =
 // these shapes do not have fails there. Each list is held to its shape by the compiler: a name
 // that is no field of it, or a field left out of the list, does not compile.
 type Listed<Shape, Names extends ReadonlyArray<keyof Shape>> = Exclude<keyof Shape, Names[number]> extends never ? true : never;
-export const remoteStatusFields = ['v', 'mode', 'state', 'folder', 'startedAt', 'updatedAt', 'tier', 'wave', 'battle', 'cashText', 'coinsText', 'coinsPerHour', 'wavesPerHour', 'gameSpeed', 'gameSpeedTop', 'autoRestart', 'cardPreset', 'cardPresetNext', 'workshopPreset', 'workshopPresetNext', 'dissonant', 'upgradePreset', 'upgradePresetWhy', 'perksSet', 'gemsGained', 'coinsEarnedText', 'coinsEarned', 'cellsEarned', 'tournament', 'league', 'heatNextWave', 'heatConditions', 'heatChange', 'rank', 'collect', 'collectWhy', 'collectAsked', 'recogniserFailing', 'relaunches', 'quiet', 'driving', 'gems', 'demon', 'buying'] as const satisfies ReadonlyArray<keyof RemoteStatus>;
+export const remoteStatusFields = ['v', 'mode', 'state', 'folder', 'startedAt', 'updatedAt', 'tier', 'wave', 'battle', 'cashText', 'coinsText', 'coinsPerHour', 'wavesPerHour', 'gameSpeed', 'gameSpeedTop', 'autoRestart', 'cardPreset', 'cardPresetNext', 'workshopPreset', 'workshopPresetNext', 'startNext', 'dissonant', 'upgradePreset', 'upgradePresetWhy', 'perksSet', 'gemsGained', 'coinsEarnedText', 'coinsEarned', 'cellsEarned', 'tournament', 'league', 'heatNextWave', 'heatConditions', 'heatChange', 'rank', 'collect', 'collectWhy', 'collectAsked', 'recogniserFailing', 'relaunches', 'quiet', 'driving', 'gems', 'demon', 'buying'] as const satisfies ReadonlyArray<keyof RemoteStatus>;
 export const remoteStatusFieldsWhole: Listed<RemoteStatus, typeof remoteStatusFields> = true;
 export const remoteEventFields = ['at', 'kind', 'title', 'battle', 'wave', 'tier', 'reason', 'seconds', 'by'] as const satisfies ReadonlyArray<keyof RemoteEvent>;
 export const remoteEventFieldsWhole: Listed<RemoteEvent, typeof remoteEventFields> = true;

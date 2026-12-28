@@ -553,6 +553,7 @@ func runStats() -> Never {
         }
         let started = Date()
         tellDashboardWhatIsNext(now: started)
+        tellStartNext()
         keepExportIfRewritten()
         // The run's summary.json, every ten minutes, off the driver (Summary.swift).
         summaryClock.tick(outDir)

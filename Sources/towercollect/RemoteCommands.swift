@@ -99,6 +99,7 @@ func speedAsked(_ value: Double?) -> Double? {
 /// farm that battle is goes on after it (`restartBattle`). (Until 2026-12-15 it was not queued: with
 /// a battle in hand, a tournament asked for at the start was never entered, and nothing said so.)
 func queueAskedBattle(found: Bool) {
+    defer { tellStartNext() }
     if options.tournament {
         driver.nextTournament = options.ticketGems
         options.tournament = false
@@ -149,6 +150,22 @@ func endForStartIfAsked(at moment: DriverMoment) {
     print(timePrefix(stamp()) + paint(ended.done ? "The current battle is ended for the next one." : "The current battle could not be ended: the next one is started when it ends. \(ended.message ?? "").", .bold, ended.done ? .cyan : .yellow))
 }
 
+/// Whether a battle asked for waits for the battle in hand to end: one on a tier, or a tournament. (Not the farm a
+/// tournament's battle goes back to, which is the tool's own to start: `driver.farmAfterTournament`.)
+func startWaits() -> Bool { driver.nextTier != nil || driver.nextTournament != nil }
+
+/// Says so to the apps, as it stands now: after each command, as a battle asked for at the start is put behind the
+/// battle found, as the capture takes it to start it, and at every look.
+///
+/// Since 2026-12-28, for the agent's queue. Until then a queue's first battle was handed over in the place of a
+/// battle asked for from Start that still waited: in out/2026-12-28T01-03-02 the capture was started for "Tier 7
+/// next" with a Tier 7 battle in hand, Tier 15 and Tier 7 were added to the queue, and the queue's Tier 15 took
+/// the place of Start's Tier 7, which was never played.
+func tellStartNext() {
+    let waits = startWaits()
+    remoteFacts.withLock { if $0.startNext != waits { $0.startNext = waits } }
+}
+
 /// On the capture thread: does the commands that are waiting, and answers each.
 func doDriverCommands(at moment: DriverMoment) {
     for command in takeDriverCommands(only: moment == .battleOver ? commandsAtBattleOver : nil) {
@@ -165,6 +182,8 @@ func doDriverCommands(at moment: DriverMoment) {
         // itself, it must not end the next. (Waiting for a battle there is none to end.)
         let another = command.endsBattle && moment != .waitingForBattle && command.battle.map { $0 != driver.battles } ?? false
         let outcome = another ? .failed("The battle it was sent in is over and another has begun. Nothing was done") : perform(command, at: moment)
+        // (Before the answer: the agent's queue goes by the status that follows it.)
+        tellStartNext()
         print(timePrefix(stamp()) + paint(outcome.message ?? "\(controlName(command.name)) was \(outcome.done ? "done" : "not done")", outcome.done ? .dim : .yellow))
         if let id = id { onMain { remoteLink?.answer(id, state: outcome.done ? "done" : "failed", message: outcome.message) } }
     }

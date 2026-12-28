@@ -63,11 +63,18 @@ export function playedWith(start: SetupStart): string[] {
   ].filter((each): each is string => each !== null);
 }
 
-/// The queue in a line: "Next: Tier 9 · 2 more", or null with nothing in it.
-export function queueWords(queue: StartQueue | null | undefined): string | null {
+/// The queue in a line: "Next: Tier 9 · 2 more", or null with nothing in it. `behind`: a battle asked for from
+/// Start waits in the tool and is played first (`queueBehindStart`), so the queue's first is not what is next.
+export function queueWords(queue: StartQueue | null | undefined, behind = false): string | null {
   const entries = queue?.entries ?? [];
   if (entries.length === 0) return null;
-  return `Next: ${battleOf(entries[0].start)}${entries.length > 1 ? ` · ${entries.length - 1} more` : ''}`;
+  return `${behind ? 'After the battle asked for' : 'Next'}: ${battleOf(entries[0].start)}${entries.length > 1 ? ` · ${entries.length - 1} more` : ''}`;
+}
+
+/// Whether the queue's first battle comes after one asked for from Start: the tool says a battle waits for the one
+/// in hand to end (`startNext`), and it is none the queue has handed over (since 2026-12-28).
+export function queueBehindStart(queue: StartQueue | null | undefined, status: { startNext?: boolean | null } | null | undefined): boolean {
+  return status?.startNext === true && (queue?.entries ?? []).length > 0 && queue?.next == null;
 }
 
 // MARK: - A goal

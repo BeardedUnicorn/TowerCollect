@@ -8,6 +8,10 @@ written) stays in `files.md`, beside the file.
 
 ## 2026-12-28
 
+- **[remote.md](remote.md), "Start"** (the queue)**.** Until 2026-12-28 the queue's first battle was handed to the tool in the place of
+  a battle asked for from Start that still waited there, unless the agent itself had passed that start on with the queue already
+  filled. A capture started for "Tier 7 next" that found a battle in hand, with Tier 15 and Tier 7 queued after, played the battle in
+  hand, Tier 15 and Tier 7: Start's own Tier 7 never (out/2026-12-28T01-03-02).
 - **[driving.md](driving.md), "How much is filmed"** (auto)**.** Until 2026-12-28 a battle the capture started from the main menu was
   counted by the tier of the battle before it until its first reading, some 45 s on: a Tier 15 battle began lean on Tier 7's eleven
   battles, and the Tier 7 farm after it began on every wave for Tier 15's none. What was said in that time (the perks set, the
