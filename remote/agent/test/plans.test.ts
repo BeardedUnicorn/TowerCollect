@@ -335,6 +335,45 @@ test('Continue hands the first entry over though it was with a tool before the a
   await agent.leave();
 });
 
+test('a tool started again between two battles of the queue, and waiting for one, is given the next', async () => {
+  const { agent, store, tap, socketFile } = await anAgent(undefined, { queueSettleMs: 0 });
+  await tap('start', { kind: 'battle', tier: 7, on: true });
+  const first = await aTool(socketFile, 'capture');
+  answering(first);
+  await first.say(running());
+  await tap('queueAdd', tier('a', 9));
+  await pause(60);
+  assert.equal(plans(store).queue?.next, 'a');
+  await first.gone();
+  // ./capture starts the tool again with the game at its main menu: it is in the game, and no battle shows.
+  const second = await aTool(socketFile, 'capture', 2);
+  answering(second);
+  await second.say(running({ state: 'starting', wave: null }));
+  await pause(40);
+  assert.deepEqual(asked(second, 'start'), []);
+  await second.say({ type: 'event', event: { at: Date.now(), kind: 'waitingForBattle', title: 'Waiting for a battle' } });
+  await pause(60);
+  // (Until 2026-12-27 it waited for a battle, the queue for one to be recorded, and nothing was said.)
+  assert.deepEqual(asked(second, 'start'), [{ kind: 'battle', when: 'next', tier: 9, upgrades: 'auto' }]);
+  assert.equal(plans(store).queue?.next, 'a');
+  await agent.leave();
+  // A capture that has had nothing of the queue yet, and says it waits a moment before it starts the battle it was
+  // started for, is not given the queue's in that battle's place.
+  const other = await anAgent(undefined, { queueSettleMs: 0 });
+  const fresh = await aTool(other.socketFile, 'capture');
+  answering(fresh);
+  await fresh.say(running({ state: 'starting', wave: null }));
+  await other.tap('queueAdd', tier('b', 9));
+  await fresh.say({ type: 'event', event: { at: Date.now(), kind: 'waitingForBattle', title: 'Waiting for a battle' } });
+  await pause(60);
+  assert.deepEqual(asked(fresh, 'start'), []);
+  // Once it records a battle, the queue's is asked for after it, as ever.
+  await fresh.say(running());
+  await pause(60);
+  assert.equal(asked(fresh, 'start').length, 1);
+  await other.agent.leave();
+});
+
 test('a queue kept over a start of the agent waits', async () => {
   const { plans: keep } = kept({ queue: { entries: [{ id: 'a', start: { kind: 'battle', tier: 9 } }], next: null, waiting: null } });
   const { agent, store, socketFile, tap } = await anAgent(undefined, { plans: keep, queueSettleMs: 0 });

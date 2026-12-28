@@ -60,6 +60,12 @@ export class BattleQueue {
   private given: { cards?: string; workshop?: string } = {};
   /// The tool was told to turn auto-restart off, and has yet to say that it is.
   private restartTold = false;
+  /// The tool has said it is in the game with no battle showing, and waits for one (`toolWaits`).
+  private waitsForBattle = false;
+  /// The capture in hand has had a battle of the queue handed to it: it is the queue's, and a tool of it that waits
+  /// for a battle is given the next. (Not a capture just started for a battle asked for by hand, which may say it
+  /// waits a moment before it starts that battle itself: the queue's would be started in its place.)
+  private engaged = false;
 
   constructor(private parts: QueueParts) {}
 
@@ -178,6 +184,7 @@ export class BattleQueue {
 
   /// Continue, with none: a capture is being started with the first entry.
   startedWith(entry: QueueEntry) {
+    this.engaged = true;
     this.turn += 1;
     this.waiting = null;
     this.next = entry.id;
@@ -194,10 +201,22 @@ export class BattleQueue {
     void this.inLine(() => this.handOver(false));
   }
 
+  /// The tool is in the game and no battle is showing: it waits for one. The queue's next battle is that one, and
+  /// is handed over now, for the tool starts it from the main menu at once. (Handed over only to a tool that was
+  /// recording a battle, until 2026-12-27: a tool started again by ./capture between two battles of the queue, with
+  /// auto-restart off for it, waited for a battle, the queue waited for a battle to be recorded, and nothing was
+  /// said. Seen in the code.)
+  toolWaits() {
+    this.waitsForBattle = this.engaged;
+    if (this.busy || !this.due(false)) return;
+    void this.inLine(() => this.handOver(false));
+  }
+
   /// A battle was started: `by` is what started it, as the tool says ("BATTLE", "RETRY", "Tournament", "Dissonant Run", "seen").
   /// `tier` is the tier the main menu showed as it was started, where the tool says (since 2026-12-24).
   begun(by: string, tier: number | null = null) {
     // One the tool only saw begin was started in the game by the player: the tool still has the one it was given.
+    this.waitsForBattle = false;
     if (by === 'seen') return;
     this.turn += 1;
     this.byHand = false;
@@ -245,6 +264,8 @@ export class BattleQueue {
 
   /// The capture has gone. `over`: it is not on its way back.
   gone(over: boolean) {
+    this.waitsForBattle = false;
+    if (over) this.engaged = false;
     this.turn += 1;
     this.given = {};
     this.byHand = false;
@@ -292,7 +313,9 @@ export class BattleQueue {
     const entry = this.first, status = this.parts.status();
     if (!entry || this.waiting !== null || this.next !== null || this.byHand || !this.parts.attached()) return false;
     if (this.refusedNow(entry)) return false;
-    return asked || (status?.driving === true && status.state === 'capturing' && status.wave != null && Date.now() >= this.notBefore);
+    if (asked) return true;
+    if (status?.driving !== true) return false;
+    return (status.state === 'capturing' && status.wave != null && Date.now() >= this.notBefore) || (this.waitsForBattle && status.state === 'starting');
   }
 
   private async handOver(asked: boolean) {
@@ -325,6 +348,7 @@ export class BattleQueue {
       return;
     }
     this.next = entry.id;
+    this.engaged = true;
     this.restartOff();
     this.parts.changed();
   }

@@ -1280,6 +1280,7 @@ export class Agent {
       this.sleptAt = event.at;
     }
     if (event.kind === 'tournamentHeld') this.queue.tournamentHeld();
+    if (event.kind === 'waitingForBattle' && news) this.queue.toolWaits();
     // (A tool of before 2026-12-24 said what started it in the title alone.)
     if (event.kind === 'battleStarted') this.queue.begun(event.by ?? /\(([^)]*)\)$/.exec(event.title)?.[1] ?? '', event.by != null ? event.tier ?? null : null);
     if (event.kind === 'relaunched') {
