@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import type { RemoteStatus } from '@towercollect/protocol';
 import { boostNews, labNews, type Account } from '@towercollect/protocol/account';
 import { idleBody, idleTitle } from '@towercollect/protocol/idle';
-import { presetNotSetTitle, type QueueEntry } from '@towercollect/protocol/plans';
+import { battleNotStartedTitle, presetNotSetTitle, tierNotAsAskedTitle, type QueueEntry } from '@towercollect/protocol/plans';
 import { sleptTitle } from '@towercollect/protocol/sleep';
 import { tournamentNews, type TournamentLook } from '@towercollect/protocol/tournament';
 import { endedBadly, stoppedWords } from '../src/agent.ts';
@@ -70,7 +70,7 @@ test('an alert has the news for its title, with no "TowerCollect:" before it, an
   const look: TournamentLook = { standing: { league: 'Platinum', joined: false }, exportedAt: now - 60_000, asked: false, playing: false, battle: 'Tier 7, wave 3,079', canEnter: true };
   const open = tournamentNews(look, null, now).news!, closing = tournamentNews({ ...look, battle: null, exportedAt: now + 20.5 * hour }, null, now + 21 * hour).news!;
   const alerts = [...labs, ...idleSlot, boosts, one, open, closing, { title: idleTitle, body: idleBody(now) }];
-  held('a title', [...alerts.map((each) => each.title), presetNotSetTitle, sleptTitle]);
+  held('a title', [...alerts.map((each) => each.title), presetNotSetTitle, battleNotStartedTitle, tierNotAsAskedTitle, sleptTitle]);
   held('a body', alerts.map((each) => each.body));
   assert.deepEqual([boosts.title, one.title], ['Lab speed-ups end soon', 'A lab speed-up ends soon']);
   // One sentence has no full stop after it; two have one each.

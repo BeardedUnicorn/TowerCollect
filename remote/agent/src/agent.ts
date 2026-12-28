@@ -47,7 +47,7 @@ import { tournamentNews, type TournamentNews, type TournamentTold } from '@tower
 import { boostNews, forPhones, labNews, type Account, type BoostTold } from '@towercollect/protocol/account';
 import type { Causes } from '@towercollect/protocol/causes';
 import { idleAfter, idleBody, idleTitle, notIdle, type Idle, type IdleLook, type IdleTimes } from '@towercollect/protocol/idle';
-import { alertWanted, goalForPhones, goalStanding, mostSetups, presetNotSetTitle, type AlertChoices, type AlertKind, type Goal, type PlansSaid, type StartQueue, type StartSetup } from '@towercollect/protocol/plans';
+import { alertWanted, battleNotStartedTitle, goalForPhones, goalStanding, mostSetups, presetNotSetTitle, tierNotAsAskedTitle, type AlertChoices, type AlertKind, type Goal, type PlansSaid, type StartQueue, type StartSetup } from '@towercollect/protocol/plans';
 import { BattleQueue, type Said } from './queue.ts';
 import { LocalStore, noStore } from './localStore.ts';
 import { valueOf, type Store } from './store.ts';
@@ -130,6 +130,8 @@ const stepWords: Record<string, string> = {
   battleBefore: 'the battle before', battleAfter: 'the battle after', runBefore: 'the run before', runAfter: 'the run after', open: 'the row picked', home: 'the current run',
 };
 const minute = 60_000;
+/// An event of the tool's older than this as the agent hears it is none to alert of (`tellEvent`).
+const staleEventMs = 10 * minute;
 /// (The capture is told the time too, `notAfter`, and does not do it after.)
 const notAnswered = 'The capture did not answer within three minutes, so this was given up';
 
@@ -1195,12 +1197,22 @@ export class Agent {
       void this.readAccount();
       void this.readChanges();
     }
-    if (event.kind === 'battleEnded') this.notify('battle', `Battle ended${event.tier ? ` on Tier ${event.tier}` : ''}`, event.title);
-    if (event.kind === 'batteryLow') this.notify('power', 'The Mac\'s battery is low', event.title);
-    if (event.kind === 'tournamentHeld') this.notify('tournament', 'The tournament is waiting', event.title);
-    if (event.kind === 'presetNotSet') this.notify('capture', presetNotSetTitle, event.title);
+    // What the tool held while the agent was away comes all at once as it is back (the last twenty, RemoteLink.swift):
+    // it is logged and kept as ever, and is no news. (Until 2026-12-27 a farm that had restarted itself through the
+    // night alerted the phone of each battle's end as the agent was started in the morning.)
+    const news = Date.now() - event.at < staleEventMs;
+    const notify = (kind: AlertKind, title: string, body: string) => { if (news) this.notify(kind, title, body); };
+    if (event.kind === 'battleEnded') notify('battle', `Battle ended${event.tier ? ` on Tier ${event.tier}` : ''}`, event.title);
+    if (event.kind === 'batteryLow') notify('power', 'The Mac\'s battery is low', event.title);
+    if (event.kind === 'tournamentHeld') notify('tournament', 'The tournament is waiting', event.title);
+    if (event.kind === 'presetNotSet') notify('capture', presetNotSetTitle, event.title);
+    // A battle that was to come and did not (RETRY's box stayed, the main menu was not reached), and one that began
+    // on another tier than was asked: the run ends on either, and by its status nothing went wrong, so "The capture
+    // stopped" is not said. Until 2026-12-27 the phone heard "Battle ended" and then nothing, until the tower was idle.
+    if (event.kind === 'battleNotStarted') notify('capture', battleNotStartedTitle, event.title);
+    if (event.kind === 'tierNotAsAsked') notify('capture', tierNotAsAskedTitle, event.title);
     if (event.kind === 'slept') {
-      if (sleepIsNews(this.sleptAt, event)) this.notify('power', sleptTitle, event.title);
+      if (news && sleepIsNews(this.sleptAt, event)) this.notify('power', sleptTitle, event.title);
       this.sleptAt = event.at;
     }
     if (event.kind === 'tournamentHeld') this.queue.tournamentHeld();
@@ -1209,7 +1221,7 @@ export class Agent {
     if (event.kind === 'relaunched') {
       // A start after a recognition outage is part of the outage: said once, when it began.
       if (event.reason === 'recognition') this.outageSeen('relaunched');
-      else this.notify('capture', 'The capture was started again', event.title);
+      else notify('capture', 'The capture was started again', event.title);
     }
     // A battle's start and its end go to the widgets at once, and again when the history has them.
     if (event.kind === 'battleEnded' || event.kind === 'battleStarted') {

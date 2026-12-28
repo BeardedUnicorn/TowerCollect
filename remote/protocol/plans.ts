@@ -35,6 +35,10 @@ export interface StartQueue { entries: QueueEntry[]; next?: string | null; waiti
 
 /// The alert of a battle started without a preset it was asked for with (the tool's `presetNotSet`; since 2026-12-23).
 export const presetNotSetTitle = 'A preset was not set';
+/// The alerts of a battle that was to come and did not, and of one that began on another tier than was asked for
+/// (since 2026-12-27): the run ends on either.
+export const battleNotStartedTitle = 'The next battle was not started';
+export const tierNotAsAskedTitle = 'The battle is not on the tier asked for';
 
 export const mostSetups = 24, mostQueued = 20, longestName = 40;
 

@@ -474,6 +474,25 @@ test('a battle started without a preset it was asked for with is told', async ()
   await one.agent.leave();
 });
 
+test('a battle that was to come and did not is told, and what the tool held from hours ago is not', async () => {
+  const one = await anAgent();
+  await one.phone(true);
+  const tool = await aTool(one.socketFile, 'capture');
+  await tool.say(running());
+  // RETRY's box stayed: the run ends with nothing wrong by its status. (Until 2026-12-27 nothing was said of it.)
+  await tool.say({ type: 'event', event: { at: Date.now(), kind: 'battleNotStarted', title: 'The next battle was not started: RETRY was tapped on the box the battle ended on, and the box stayed' } });
+  await tool.say({ type: 'event', event: { at: Date.now(), kind: 'tierNotAsAsked', title: 'The battle is on Tier 7, and Tier 9 was asked for' } });
+  await pause(20);
+  assert.ok(one.pushed.some((note) => note.title === 'The next battle was not started' && /RETRY/.test(note.body ?? '')));
+  assert.ok(one.pushed.some((note) => note.title === 'The battle is not on the tier asked for'));
+  // An end of a battle of the night before, held by the tool while the agent was away: kept, and no news.
+  const before = one.pushed.length;
+  await tool.say({ type: 'event', event: { at: Date.now() - 3 * 3600_000, kind: 'battleEnded', title: 'The battle ended at wave 4,500', tier: 7 } });
+  await pause(20);
+  assert.equal(one.pushed.slice(before).filter((note) => note.title).length, 0);
+  await one.agent.leave();
+});
+
 test('behind a tournament the cards in use are asked for too: the tool would go back to the farm\'s', async () => {
   const { agent, tap, socketFile } = await anAgent(undefined, { queueSettleMs: 0 });
   const tool = await aTool(socketFile, 'capture');
