@@ -8,6 +8,11 @@ written) stays in `files.md`, beside the file.
 
 ## 2026-12-28
 
+- **[remote.md](remote.md), "What the app does"** (Live)**.** Until 2026-12-28 the phone said "The agent on the Mac is not running. Open
+  TowerCollect on the Mac" of every Mac it could not reach, one that slept or had lost its network too, though the agent's record
+  said which. Pause, Resume, Set, Auto-restart and Every wave stood as they were after a press, with only a toast to say it was sent, and could be
+  sent twice. Set came beside the stepper as a speed was picked and pushed the row about; a speed picked was put back when the
+  game's changed under it, on the Mac too. The queue's line had its green dot and said "Next" with the Mac out of reach.
 - **[remote.md](remote.md), "Start"** (the queue)**.** Until 2026-12-28 the queue's first battle was handed to the tool in the place of
   a battle asked for from Start that still waited there, unless the agent itself had passed that start on with the queue already
   filled. A capture started for "Tier 7 next" that found a battle in hand, with Tier 15 and Tier 7 queued after, played the battle in

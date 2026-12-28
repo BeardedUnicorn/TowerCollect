@@ -205,6 +205,53 @@ test('End battle says that the tool stops, and cannot be sent twice', () => {
   expect((screen.getByRole('button', { name: 'End battle' }) as HTMLButtonElement).disabled).toBe(true);
 });
 
+test('what was asked of the run waits where it was pressed, and is not sent twice', () => {
+  const at = (type: SentCommand['type'], more: Partial<RemoteData> = {}) => render(<App remote={remote({ ...running, ...more, commands: [command({ type, state: 'running' })] })} />);
+  const pause = at('pause');
+  expect((screen.getByRole('button', { name: 'Pausing…' }) as HTMLButtonElement).disabled).toBe(true);
+  pause.unmount();
+  const resume = at('resume', { status: { ...status, state: 'paused' } });
+  expect((screen.getByRole('button', { name: 'Resuming…' }) as HTMLButtonElement).disabled).toBe(true);
+  resume.unmount();
+  const speed = at('setSpeed');
+  fireEvent.click(screen.getByRole('button', { name: 'more game speed' }));
+  expect((screen.getByRole('button', { name: 'Set' }) as HTMLButtonElement).disabled).toBe(true);
+  speed.unmount();
+  at('setAutoRestart');
+  unfold('More controls');
+  expect((screen.getByRole('switch', { name: 'auto-restart' }) as HTMLButtonElement).disabled).toBe(true);
+  expect(sent).toEqual([]);
+});
+
+test('a speed picked and not yet set stands when the game\'s speed changes under it, and is let go of once it is sent', () => {
+  const at = (gameSpeed: number) => <App remote={remote({ ...running, status: { ...status, gameSpeed } })} />;
+  const page = render(at(5));
+  const shown = () => screen.getByRole('group', { name: 'game speed' }).querySelector('output')!.textContent;
+  // With nothing picked there is no Set, and the game's own speed is followed.
+  expect(screen.queryByRole('button', { name: 'Set' })).toBeNull();
+  page.rerender(at(4));
+  expect(shown()).toBe('x4.0');
+  fireEvent.click(screen.getByRole('button', { name: 'less game speed' }));
+  page.rerender(at(5));
+  expect(shown()).toBe('x3.5');
+  expect(screen.getByText('now x5.0')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Set' }));
+  expect(sent).toEqual([['setSpeed', { speed: 3.5 }]]);
+  // (The game may give another than was asked for: that is what is shown then.)
+  page.rerender(at(3));
+  expect(shown()).toBe('x3.0');
+  expect(screen.queryByRole('button', { name: 'Set' })).toBeNull();
+});
+
+test('the queue is said to be next only while a capture is known to be under way', () => {
+  const plans = { queue: { entries: [{ id: 'a', start: { kind: 'battle', tier: 9 } }, { id: 'b', start: { kind: 'battle', tier: 7 } }], next: 'a', waiting: null } };
+  const at = (part: Partial<AgentState>) => <App remote={remote({ ...running, agent: { ...agent, plans, ...part } as AgentState })} />;
+  const page = render(at({}));
+  expect(screen.getByRole('button', { name: 'Next: Tier 9 · 1 more' }).className).toBe('next-up');
+  page.rerender(at({ online: false, away: 'lost' }));
+  expect(screen.getByRole('button', { name: 'Queued: Tier 9 · 1 more' }).className).toBe('next-up off');
+});
+
 test('a paused run can be resumed without looking for how', () => {
   render(<App remote={remote({ ...running, status: { ...status, state: 'paused' } })} />);
   fireEvent.click(screen.getByRole('button', { name: 'Resume' }));

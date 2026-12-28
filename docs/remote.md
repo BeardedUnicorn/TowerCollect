@@ -72,7 +72,11 @@ shown to be one's own, by the link in an email, before it is let in.
   has earned, Pause and the game speed, whose stepper goes by halves and ends at the fastest the battle in hand goes: the figure
   the tool found (x6.1 with the speed perk and the lab at x1.14), or "top" while it has found none (since 2026-12-27; the Mac's
   dashboard has the same, and Start's ends at x5.0, the fastest a battle begins at). The other controls are under More controls. A run that has stopped, or a Mac that is not
-  heard of, leaves the last run standing, with when it was last heard. The panels the dashboard always shows are under Wave
+  heard of, leaves the last run standing, with when it was last heard. Of a Mac that is not heard of it says why, as the
+  agent's record has it (`gone` in `standing.ts`; since 2026-12-28): TowerCollect was quit or its phone link turned off, or
+  the Mac slept, ran out of battery or lost its network. What is asked of the run waits where it was pressed until the Mac
+  has answered ("Pausing…"; `waitingFor`, as on the Mac's dashboard), and is not sent twice; a speed picked and not yet set stands when
+  the game's own changes under it (both apps; since 2026-12-28). The panels the dashboard always shows are under Wave
   data, with every event; the few that are news (`news` in `blocks/plain.ts`) are shown without it.
 - **Start**: one Start button, for every kind of start: a **Battle** or a **Dissonant** run on a
   tier (typed, stepped, or picked from the tiers played), a **Tournament**, or, apart from them, **Record current battle** (the battle the game is already in, recorded as it stands: what
@@ -155,7 +159,7 @@ shown to be one's own, by the link in an email, before it is let in.
   before the others (since 2026-12-23), to be put in another order or taken out there. A press on one fills Start in with it, to be changed and saved in its
   place (`queueEdit`; since 2026-12-23); Start is then as it was. Each battle is played with the cards, the Workshop, the upgrades and the switches it was queued
   with: the cards and the Workshop are set at the main menu before it, the rest as it starts. Behind a Dissonant run or a tournament
-  no cards are named unless they are chosen, as the tool goes back to the farm's. The card says what is being recorded, and what comes after the last. The dashboard and Live say what is next ("Next: Tier 9 · 2 more"). The tool holds one battle to
+  no cards are named unless they are chosen, as the tool goes back to the farm's. The card says what is being recorded, and what comes after the last. The dashboard and Live say what is next ("Next: Tier 9 · 2 more"), or, with the Mac out of reach or no capture under way, only that it is queued ("Queued: Tier 9 · 2 more"; since 2026-12-28). The tool holds one battle to
   come; the agent keeps the list, and hands over the next one as a battle starts (`remote/agent/src/queue.ts`). A battle asked for
   from Start that still waits for the battle in hand to end is played first (since 2026-12-28): the tool's status says one waits
   (`startNext`), the queue hands its first over once that battle has started, and its line says "After the battle asked for: Tier 9 · 2

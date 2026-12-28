@@ -69,11 +69,14 @@ export function Queue({ queue, actions, online, busy, attached, inHand = null, e
 
 /// The queue in a line, wherever the run is watched: "Next: Tier 9 · 2 more", or that it waits. A press opens Start.
 /// `status` is the run in hand's, for a battle asked for from Start that comes before the queue's first.
-export function NextUp({ queue, status, onOpen }: { queue: Plans['queue']; status?: { startNext?: boolean | null } | null; onOpen: () => void }) {
-  const words = queueWords(queue, queueBehindStart(queue, status));
-  if (!words) return null;
+/// `on` is whether a capture is known to be under way: only then is the first of them next, with a green dot. With the
+/// Mac out of reach, or nothing running, they are queued and no more is said (since 2026-12-28).
+export function NextUp({ queue, status, on, onOpen }: { queue: Plans['queue']; status?: { startNext?: boolean | null } | null; on: boolean; onOpen: () => void }) {
+  const next = queueWords(queue, queueBehindStart(queue, status));
+  if (!next) return null;
+  const words = on || queue.waiting ? next : next.replace(/^Next:/, 'Queued:');
   return (
-    <button type="button" className={'next-up' + (queue.waiting ? ' waits' : '')} onClick={onOpen} title={queue.waiting ? `The queue is waiting. ${said(queue.waiting)}. Open Start to go on with it` : 'The queue of battles, on Start'}>
+    <button type="button" className={'next-up' + (queue.waiting ? ' waits' : on ? '' : ' off')} onClick={onOpen} title={queue.waiting ? `The queue is waiting. ${said(queue.waiting)}. Open Start to go on with it` : 'The queue of battles, on Start'}>
       <i className="dot" /><span>{queue.waiting ? `Queue waits · ${words}` : words}</span><Chevron />
     </button>
   );

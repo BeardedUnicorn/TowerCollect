@@ -71,6 +71,12 @@ export function stillWaiting(command: SentCommand, now = Date.now()): boolean {
   return command.state !== 'done' && command.state !== 'failed' && now - command.createdAt < waitMs;
 }
 
+/// Whether something asked of the Mac has yet to be answered: its control waits where it was pressed, in both apps
+/// (the phone's since 2026-12-28; until then only a toast said that Pause was sent, and it could be sent twice).
+export function waitingFor(commands: SentCommand[], type: CommandType): boolean {
+  return commands.some((command) => command.type === type && stillWaiting(command));
+}
+
 /// A step to another battle or run: `run` is the one to open by its id, `at` the row picked.
 export interface Step {
   scope: NonNullable<ViewRequest['scope']>;

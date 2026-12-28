@@ -11,7 +11,8 @@ import { gameCoinsPerHour, keptFacts, keptReport, modeWords, news, nothingRead, 
 import { runWords } from '../labels';
 import { Labs, NextMoves } from '../account';
 import { Building } from '../Building';
-import { stillWaiting, useRemote } from '../remote';
+import { useRemote, waitingFor } from '../remote';
+import { useSpeedPicked } from '../useSpeedPicked';
 import { bestWaveOf, coinsOf, kindOf, kindWords, tabOf, tierOf, tournamentBest, usualOn, type Kind } from '../mac/runs';
 import { captureTrouble, endBattleQuestion, offered, situation, trouble, type Situation, type Tone } from '../standing';
 import { colour, enemyColour } from '../theme';
@@ -212,8 +213,8 @@ export function Live({ go }: { go: (tab: 'start' | 'history') => void }) {
   const now_ = situation(data);
   const { status, phase, driving } = now_;
   const may = offered(now_, plans.queue.entries.length > 0);
-  const [speed, setSpeed] = useState(data.status?.gameSpeed ?? 5);
-  useEffect(() => { if (data.status?.gameSpeed != null) setSpeed(data.status.gameSpeed); }, [data.status?.gameSpeed]);
+  const picked = useSpeedPicked(data.status?.gameSpeed);
+  const waiting = (type: Parameters<typeof waitingFor>[1]) => waitingFor(data.commands, type);
 
   const down = trouble(now_);
   // What is usual is of whole runs: the phone is not sent a battle's course, so it is said as that and not as a
@@ -222,7 +223,6 @@ export function Live({ go }: { go: (tab: 'start' | 'history') => void }) {
   const usual = status && !status.tournament ? usualOn(data.history, status.tier ?? null, { kind }) : null;
   const best = status?.tournament ? tournamentBest(data.history, data.catalog?.tournament)?.wave?.wave ?? null : usual?.bestWave ?? null;
   const last = data.history.find((run) => run.battles.length > 0);
-  const speedChanged = status?.gameSpeed != null && speed !== status.gameSpeed;
   const newest = news(panels?.events).slice(0, 5);
 
   return (
@@ -245,7 +245,7 @@ export function Live({ go }: { go: (tab: 'start' | 'history') => void }) {
       )}
       {!status && phase === 'none' && last && <LastRun run={last} onOpen={() => go('history')} />}
 
-      <NextUp queue={plans.queue} status={now_.status} onOpen={() => go('start')} />
+      <NextUp queue={plans.queue} status={now_.status} on={phase !== 'none'} onOpen={() => go('start')} />
 
       {/* (While the Mac is offline that says more.) */}
       {agent?.online && agent.pushFailingSince != null && <AlertsUnsent since={agent.pushFailingSince} clockOffset={data.clockOffset} />}
@@ -263,31 +263,39 @@ export function Live({ go }: { go: (tab: 'start' | 'history') => void }) {
 
           <section className="card">
             {!driving && <p className="note">Watching only: the tool is not driving the game.</p>}
-            {phase === 'paused' ? <button type="button" className="button go wide" onClick={() => actions.send('resume')}><PlayIcon />Resume</button>
-              : <button type="button" className="button wide" disabled={phase !== 'running'} onClick={() => actions.send('pause')}><PauseIcon />Pause</button>}
+            {phase === 'paused' ? <button type="button" className={'button go wide' + (waiting('resume') ? ' busy' : '')} disabled={waiting('resume')} aria-busy={waiting('resume') || undefined} onClick={() => actions.send('resume')}><PlayIcon />{waiting('resume') ? 'Resuming…' : 'Resume'}</button>
+              : <button type="button" className={'button wide' + (waiting('pause') ? ' busy' : '')} disabled={phase !== 'running' || waiting('pause')} aria-busy={waiting('pause') || undefined} onClick={() => actions.send('pause')}><PauseIcon />{waiting('pause') ? 'Pausing…' : 'Pause'}</button>}
             <div className="rows">
-              <Setting label="Game speed" hint={speedChanged ? `now ${speedText(status.gameSpeed!)}` : undefined}>
-                {speedChanged && <button type="button" className="button" disabled={!may.speed} onClick={() => actions.send('setSpeed', { speed })}>Set</button>}
-                <SpeedStepper value={speed} top={status.gameSpeedTop} onChange={setSpeed} />
+              <Setting label="Game speed" hint={picked.changed ? `now ${speedText(status.gameSpeed!)}` : undefined}>
+                {/* (Its place is kept while there is nothing to set: it pushed the row about under the finger as it came.) */}
+                <button
+                  type="button" className={'button set-speed' + (waiting('setSpeed') ? ' busy' : '')} style={picked.changed || waiting('setSpeed') ? undefined : { visibility: 'hidden' }}
+                  disabled={!may.speed || !picked.changed || waiting('setSpeed')} aria-busy={waiting('setSpeed') || undefined} onClick={() => { picked.sent(); actions.send('setSpeed', { speed: picked.speed }); }}
+                >Set</button>
+                <SpeedStepper value={picked.speed} top={status.gameSpeedTop} onChange={picked.pick} />
               </Setting>
               <Fold label="More controls">
-                <Setting label="Auto-restart" hint={may.autoRestartWhy ?? 'Retry the same tier when a battle ends'}>
-                  <Switch label="auto-restart" on={!!status.autoRestart} disabled={!may.autoRestart} onChange={(on) => actions.send('setAutoRestart', { on })} />
-                </Setting>
-                {status.collect != null && (
-                  <Setting label="Every wave" hint={status.collectWhy ?? (status.collect === 'lean' ? 'A full film every so many waves' : 'Every wave is filmed')}>
-                    <Switch label="every wave" on={(status.collectAsked ?? status.collect) === 'full'} disabled={!may.collection} onChange={(on) => actions.send('setCollection', { name: on ? 'full' : 'auto' })} />
+                <div className={waiting('setAutoRestart') ? 'busy' : undefined}>
+                  <Setting label="Auto-restart" hint={may.autoRestartWhy ?? 'Retry the same tier when a battle ends'}>
+                    <Switch label="auto-restart" on={!!status.autoRestart} disabled={!may.autoRestart || waiting('setAutoRestart')} onChange={(on) => actions.send('setAutoRestart', { on })} />
                   </Setting>
+                </div>
+                {status.collect != null && (
+                  <div className={waiting('setCollection') ? 'busy' : undefined}>
+                    <Setting label="Every wave" hint={status.collectWhy ?? (status.collect === 'lean' ? 'A full film every so many waves' : 'Every wave is filmed')}>
+                      <Switch label="every wave" on={(status.collectAsked ?? status.collect) === 'full'} disabled={!may.collection || waiting('setCollection')} onChange={(on) => actions.send('setCollection', { name: on ? 'full' : 'auto' })} />
+                    </Setting>
+                  </div>
                 )}
                 <RunDoes />
                 <div className="pair">
                   <ConfirmButton
-                    label="End battle" tone="warn" disabled={!may.endBattle} busy={data.commands.some((command) => command.type === 'endBattle' && stillWaiting(command))}
+                    label="End battle" tone="warn" disabled={!may.endBattle} busy={waiting('endBattle')}
                     title={may.endBattleWhy ?? undefined} question={'End the battle now? ' + endBattleQuestion} confirm="End the battle"
                     onConfirm={() => actions.send('endBattle')}
                   />
                   <ConfirmButton
-                    label="Stop tool" tone="bad"
+                    label="Stop tool" tone="bad" busy={waiting('stopTool')}
                     question="Stop the tool on the Mac? The game is left as it is; nothing more is recorded." confirm="Stop the tool"
                     onConfirm={() => actions.send('stopTool')}
                   />

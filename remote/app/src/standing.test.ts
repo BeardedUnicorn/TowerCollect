@@ -38,6 +38,17 @@ test('with no way to the Mac nothing is running, and the reason is given', () =>
   expect(trouble(situation(data({})))).toBeNull();
 });
 
+test('a Mac that slept is not said to have been quit, and one that was quit is not said to sleep', () => {
+  const body = (part: Partial<AgentState>) => trouble(situation(data({ agent: { ...agent, online: false, ...part } })))?.body;
+  expect(body({ away: 'lost' })).toMatch(/went to sleep, ran out of battery or lost its network/);
+  // The line of an agent that quits drops after it: both are left, and it was quit.
+  expect(body({ quit: true, away: 'lost' })).toMatch(/was quit on the Mac, or its phone link was turned off/);
+  // An older agent left no word of why.
+  expect(body({})).toMatch(/agent on the Mac is not running/);
+  // What an online agent's record still says of the last time is not gone by.
+  expect(situation(data({ agent: { ...agent, away: 'lost' } })).gone).toBeNull();
+});
+
 test('the header says what matters most first', () => {
   expect(standing(data({ status: { ...status, recogniserFailing: true } }))).toEqual({ tone: 'bad', text: 'Reader failing · Tier 7 · Wave 1,383' });
   expect(standing(data({ status: { ...status, state: 'paused', recogniserFailing: true } })).text).toBe('Paused · Tier 7 · Wave 1,383');

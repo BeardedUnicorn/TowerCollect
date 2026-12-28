@@ -152,6 +152,14 @@ main > .away-card { margin: var(--s-1) var(--s-4) var(--s-2); }
 .button.bad { background: none; color: var(--bad); border-color: color-mix(in srgb, var(--bad) 55%, transparent); }
 .button.solid.warn { background: var(--paused); border-color: var(--paused); color: var(--on-paused); }
 .button.solid.bad { background: var(--bad); border-color: var(--bad); color: var(--on-bad); }
+/* A control whose command has yet to be answered waits where it was pressed (both apps, since 2026-12-28). */
+.button.busy { cursor: progress; opacity: 1; background: none; border-color: var(--line-2); color: var(--text-2); }
+.button.busy > svg { display: none; }
+.button.busy::before { content: ''; width: 12px; height: 12px; flex: none; border-radius: 50%; border: 2px solid currentColor; border-top-color: transparent; animation: turn 0.7s linear infinite; }
+.busy .switch { animation: pulse 1s ease-in-out infinite; }
+/* Set and its waiting sign have one place: the sign lies over the word. */
+.button.set-speed.busy { color: transparent; }
+.button.set-speed.busy::before { position: absolute; inset: 0; margin: auto; border-color: var(--text-2); border-top-color: transparent; }
 .button.wide { width: 100%; min-height: 52px; font-size: 16px; }
 .button svg { width: 18px; height: 18px; fill: currentColor; flex: none; }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-2); }
@@ -321,6 +329,7 @@ button.setting { width: 100%; text-align: left; }
 .next-up { display: flex; align-items: center; gap: var(--s-2); min-height: var(--touch); padding: 0 var(--s-4); border: 1px solid var(--line-2); border-radius: var(--r-pill); font: 500 var(--fs-2) var(--ui); color: var(--text); text-align: left; }
 .next-up .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--live); flex: none; }
 .next-up.waits { border-color: color-mix(in srgb, var(--paused) 45%, transparent); }
+.next-up.off .dot { background: var(--text-3); }
 .next-up.waits .dot { background: var(--paused); }
 .next-up span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .next-up svg { width: 14px; height: 14px; fill: none; stroke: var(--text-3); stroke-width: 2; flex: none; }

@@ -11,6 +11,10 @@ export type Phase = 'none' | 'starting' | 'running' | 'paused' | 'stopping';
 
 export interface Situation {
   link: 'disconnected' | 'offline' | 'online';
+  /// Why the Mac is offline, where its agent's record says: 'quit' when it was stopped or its phone link turned off,
+  /// 'lost' when its line dropped (the Mac slept, its battery ran out, the network went). Null while it is not, and
+  /// where an older agent left no word.
+  gone: 'quit' | 'lost' | null;
   /// The database is reached and the agent on the Mac is up.
   online: boolean;
   /// The tool is on the agent's socket: commands reach it.
@@ -28,6 +32,8 @@ export function situation(data: RemoteData): Situation {
   const { agent } = data;
   const link = !data.connected ? 'disconnected' : !agent?.online ? 'offline' : 'online';
   const online = link === 'online';
+  // (The line of an agent that quits drops after it, and leaves 'lost' beside `quit`: so `quit` is asked first.)
+  const gone = link !== 'offline' ? null : agent?.quit ? 'quit' : agent?.away === 'lost' ? 'lost' : null;
   const attached = online && (agent?.capture === 'running' || agent?.capture === 'stopping');
   const running = attached && !!data.status && data.status.state !== 'stopped';
   const status = running ? data.status : null;
@@ -35,7 +41,7 @@ export function situation(data: RemoteData): Situation {
     : status ? (status.state === 'paused' ? 'paused' : status.state === 'stopping' ? 'stopping' : status.state === 'starting' ? 'starting' : 'running')
     : agent?.capture === 'starting' || attached ? 'starting'
     : 'none';
-  return { link, online, attached, running, phase, driving: running && !!status?.driving, status };
+  return { link, gone, online, attached, running, phase, driving: running && !!status?.driving, status };
 }
 
 /// What of the run in hand its controls offer, as it stands: one rule for the phone's Live and
@@ -99,8 +105,11 @@ export function captureTrouble(quiet: number, failing: boolean): { tone: 'warn' 
 }
 
 /// Why nothing can be asked of the Mac just now, and what to do about it; null when it can.
+/// (Until 2026-12-28 a Mac that slept was said to have no agent running, and the player sent to open TowerCollect on it.)
 export function trouble(now: Situation): { title: string; body: string } | null {
   if (now.link === 'disconnected') return { title: 'No connection', body: 'The database can\'t be reached. Check the phone\'s connection.' };
+  if (now.link === 'offline' && now.gone === 'quit') return { title: 'Mac offline', body: 'TowerCollect was quit on the Mac, or its phone link was turned off. Open it there to go on.' };
+  if (now.link === 'offline' && now.gone === 'lost') return { title: 'Mac offline', body: 'The Mac went to sleep, ran out of battery or lost its network. If only the network went, a capture that was running goes on.' };
   if (now.link === 'offline') return { title: 'Mac offline', body: 'The agent on the Mac is not running. Open TowerCollect on the Mac: it starts the agent.' };
   return null;
 }

@@ -39,11 +39,6 @@ html:has(.mac-app) { -webkit-user-select: text; user-select: text; }
 .mac-app .button svg { width: 15px; height: 15px; }
 .icon { width: 15px; height: 15px; flex: none; }
 .mac-app .button svg.icon { fill: none; }
-/* A control whose command has yet to be answered waits where it was pressed. */
-.mac-app .button.busy { cursor: progress; opacity: 1; color: var(--text-2); }
-.mac-app .button.busy > svg { display: none; }
-.mac-app .button.busy::before { content: ''; width: 12px; height: 12px; flex: none; border-radius: 50%; border: 2px solid currentColor; border-top-color: transparent; animation: turn 0.7s linear infinite; }
-.mac-app .busy .switch { animation: pulse 1s ease-in-out infinite; }
 /* What ends something is there to be found, and takes its colour when the pointer is on it. */
 .mac-app .button.quiet { background: none; border-color: var(--control-edge); color: var(--text-2); font-weight: 500; }
 .mac-app .button.quiet.warn:hover:not(:disabled) { color: var(--paused); }

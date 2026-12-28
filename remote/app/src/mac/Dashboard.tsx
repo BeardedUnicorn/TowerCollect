@@ -20,7 +20,8 @@ import { Table, rowName } from '../blocks/Table';
 import { count, figure, figureRead, gained, speedText } from '../blocks/format';
 import { gameCoinsPerHour, keptReport, modeWords, namedFacts, nothingRead, orUnread, plain, plainSpans, skipWords, wordsAlone, type NamedFact } from '../blocks/plain';
 import { Building } from '../Building';
-import { stillWaiting, useRemote } from '../remote';
+import { useRemote, waitingFor } from '../remote';
+import { useSpeedPicked } from '../useSpeedPicked';
 import { Enemies } from '../screens/Live';
 import { captureTrouble, endBattleQuestion, offered, situation } from '../standing';
 import { colour, enemyColour } from '../theme';
@@ -225,9 +226,8 @@ function Controls({ away, stale, onStart }: { away: boolean; stale: boolean; onS
   const now = situation(data);
   const { status, phase, driving } = now;
   const may = offered(now, plansOf(data.agent).queue.entries.length > 0);
-  const [speed, setSpeed] = useState(status?.gameSpeed ?? 5);
-  useEffect(() => { if (status?.gameSpeed != null) setSpeed(status.gameSpeed); }, [status?.gameSpeed]);
-  const waiting = (type: string) => data.commands.some((command) => command.type === type && stillWaiting(command));
+  const { speed, changed, pick, sent } = useSpeedPicked(status?.gameSpeed);
+  const waiting = (type: Parameters<typeof waitingFor>[1]) => waitingFor(data.commands, type);
   // With the agent lost nothing is known of the capture: it is not said to have stopped.
   if (stale) {
     return (
@@ -248,14 +248,13 @@ function Controls({ away, stale, onStart }: { away: boolean; stale: boolean; onS
       </section>
     );
   }
-  const changed = status.gameSpeed != null && speed !== status.gameSpeed;
   const where = status.tier != null ? `Tier ${status.tier}${status.wave != null ? ` · Wave ${status.wave.toLocaleString('en-US')}` : ''}` : null;
   return (
     <section className={'card mac-controls' + (away ? ' away' : '')} aria-label="the run's controls">
       {away && <h3 className="mac-controls-of"><i className="dot live" />Live capture{where && <small>{where}</small>}</h3>}
       <Setting label="Game speed" hint={changed ? `now ${speedText(status.gameSpeed!)}` : undefined}>
-        {changed && <button type="button" className={'button small solid' + (waiting('setSpeed') ? ' busy' : '')} disabled={!driving || stale || waiting('setSpeed')} onClick={() => actions.send('setSpeed', { speed })}>{waiting('setSpeed') ? 'Setting…' : 'Set'}</button>}
-        <SpeedStepper value={speed} top={status.gameSpeedTop} onChange={setSpeed} />
+        {changed && <button type="button" className={'button small solid' + (waiting('setSpeed') ? ' busy' : '')} disabled={!driving || stale || waiting('setSpeed')} onClick={() => { sent(); actions.send('setSpeed', { speed }); }}>{waiting('setSpeed') ? 'Setting…' : 'Set'}</button>}
+        <SpeedStepper value={speed} top={status.gameSpeedTop} onChange={pick} />
       </Setting>
       <div className={waiting('setAutoRestart') ? 'busy' : ''} title="Start the same battle again each time one ends">
         <Setting label="Auto-restart" hint={may.autoRestartWhy ?? undefined}>
@@ -816,7 +815,7 @@ export function Dashboard({ data, viewer, onStart, onHistory, onSetup, onRetry, 
           <button type="button" onClick={() => viewer.step('battleAfter')} aria-label="the battle after" title="The battle after  ]"><Chevron /></button>
         </span>
         <span className="grow" />
-        {!away && <NextUp queue={plansOf(remote.agent).queue} status={remote.status} onOpen={() => onStart?.()} />}
+        {!away && <NextUp queue={plansOf(remote.agent).queue} status={remote.status} on={!stale && situation(remote).phase !== 'none'} onOpen={() => onStart?.()} />}
         <LogsButton open={ui.logs} news={news} name="Logs" onClick={() => setUi((before) => ({ ...before, logs: !before.logs, logFilter: before.logs ? before.logFilter : logAll }))} />
         <button type="button" className="text-button" onClick={() => setHelp(true)}>Keys<kbd aria-hidden="true">?</kbd></button>
       </div>
