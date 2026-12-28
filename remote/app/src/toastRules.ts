@@ -43,6 +43,7 @@ export function describe(command: SentCommand): string {
     case 'saveSetup': return `${names.saveSetup}: ${args.setup?.name ?? ''}`;
     case 'queueAdd': return args.setup ? `${args.to === 0 ? 'Next' : 'In the queue'}: ${battleOf(args.setup.start)}` : names.queueAdd;
     case 'queueEdit': return args.setup ? `Changed in the queue: ${battleOf(args.setup.start)}` : names.queueEdit;
+    case 'queueRemove': return args.name ? `Out of the queue: ${args.name}` : names.queueRemove;
     case 'setGoal': return args.goal ? `Goal: ${args.goal.name}` : 'Goal taken away';
     case 'setPhoneLink': return `${names.setPhoneLink} ${args.on ? 'on' : 'off'}`;
     case 'setCollection': return args.name === 'full' ? 'Every wave on' : args.name === 'lean' ? 'Lean collection' : 'Every wave off';

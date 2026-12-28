@@ -77,9 +77,14 @@ test('the queue is added to, moved, taken from, and says why it waits', () => {
   expect(screen.queryByRole('button', { name: 'Continue' })).toBeNull();
   press('Start the queue');
   press('Tier 9 later');
+  // Taking one out is asked first, by its name.
   press('take Tournament out');
+  expect(sent.length).toBe(2);
+  expect(within(screen.getByRole('dialog')).getByText('Take Tournament out?')).toBeTruthy();
+  press('Take it out');
   press('Add to queue');
   expect(sent.map(([type, args]) => [type, args?.id, args?.to])).toEqual([['queueGo', undefined, undefined], ['queueMove', 'a', 1], ['queueRemove', 'b', undefined], ['queueAdd', undefined, undefined]]);
+  expect(sent[2][1]?.name).toBe('Tournament');
   expect(sent[3][1]?.setup?.start).toMatchObject({ kind: 'battle', tier: 7, cards: 'Farm' });
   waiting.unmount();
   show({ agent: agentWith({ queue: { entries, next: 'a', waiting: null } }, { capture: 'running' }), status });

@@ -252,6 +252,21 @@ test('the queue is said to be next only while a capture is known to be under way
   expect(screen.getByRole('button', { name: 'Queued: Tier 9 · 1 more' }).className).toBe('next-up off');
 });
 
+test('a queue that waits is started where it is said that no capture runs, and a run beside it', () => {
+  const queue = { entries: [{ id: 'a', start: { kind: 'battle', tier: 9 } }], next: null, waiting: 'The capture ended' };
+  const at = (more: Partial<RemoteData>) => <App remote={remote({ ...idle, agent: { ...agent, capture: 'none', plans: { queue } } as AgentState, ...more })} />;
+  const page = render(at({}));
+  fireEvent.click(screen.getByRole('button', { name: 'Start the queue' }));
+  expect(sent).toEqual([['queueGo', undefined]]);
+  page.rerender(at({ commands: [command({ type: 'queueGo', state: 'running' })] }));
+  expect((screen.getByRole('button', { name: 'Starting the queue…' }) as HTMLButtonElement).disabled).toBe(true);
+  page.unmount();
+  // With nothing queued there is Start alone.
+  render(<App remote={remote(idle)} />);
+  expect(screen.queryByRole('button', { name: 'Start the queue' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Start a run' })).toBeTruthy();
+});
+
 test('a paused run can be resumed without looking for how', () => {
   render(<App remote={remote({ ...running, status: { ...status, state: 'paused' } })} />);
   fireEvent.click(screen.getByRole('button', { name: 'Resume' }));

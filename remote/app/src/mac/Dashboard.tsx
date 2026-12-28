@@ -9,7 +9,7 @@
 // one), one starting (how far it has got), one in trouble (why, and the log), another run looked
 // at (which, and the way back), the agent lost (what is shown is the last that was heard).
 
-import { NextUp } from '../screens/Queue';
+import { NextUp, StartAgain } from '../screens/Queue';
 import { RunDoes } from '../screens/RunDoes';
 import { plansOf } from '../plans';
 import { Fragment, useEffect, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
@@ -244,7 +244,7 @@ function Controls({ away, stale, onStart }: { away: boolean; stale: boolean; onS
         <h3>{starting ? 'A capture is starting' : 'No capture running'}</h3>
         {starting && data.agent?.buildingSince != null ? <Building since={data.agent.buildingSince} small />
           : <p className="note">{starting ? 'Waiting for the tool to say where the game is.' : data.agent?.lastExit ?? 'Start a run, or record the battle the game is already in.'}</p>}
-        {!starting && onStart && <button type="button" className="button solid wide" disabled={stale} onClick={onStart}><PlayIcon />Start a run</button>}
+        {!starting && onStart && <StartAgain queue={plansOf(data.agent).queue} onStart={onStart} className="wide" />}
       </section>
     );
   }

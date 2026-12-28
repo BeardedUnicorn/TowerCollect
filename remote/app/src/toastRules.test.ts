@@ -95,6 +95,11 @@ test("the Mac's replies read as sentences", () => {
   expect(replyText(null)).toBeNull();
 });
 
+test('a battle taken out of the queue is said by its name', () => {
+  expect(describe(command({ type: 'queueRemove', args: { id: 'a', name: 'Tier 9' } }))).toBe('Out of the queue: Tier 9');
+  expect(describe(command({ type: 'queueRemove', args: { id: 'a' } }))).toBe('Take out of the queue');
+});
+
 test('a tournament start is said as one, and is not sent again from its toast', () => {
   const entry = command({ type: 'start', args: { kind: 'tournament', when: 'next', ticketGems: 200 }, state: 'failed' });
   expect(describe(entry)).toBe('Next: the tournament');

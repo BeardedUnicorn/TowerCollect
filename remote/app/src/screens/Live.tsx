@@ -1,5 +1,5 @@
 import { GoalCard } from '../GoalCard';
-import { NextUp } from './Queue';
+import { NextUp, StartAgain } from './Queue';
 import { RunDoes } from './RunDoes';
 import { plansOf } from '../plans';
 import { useEffect, useState } from 'react';
@@ -240,7 +240,7 @@ export function Live({ go }: { go: (tab: 'start' | 'history') => void }) {
           {!down && phase === 'none' && agent?.idleSince != null && <p className="note">No battle has been on since {when(agent.idleSince).replace(/^(Today|Yesterday)/, (day) => day.toLowerCase())}.</p>}
           {down && agent?.lastSeen != null && now_.link === 'offline' && <p className="note">Last heard {when(agent.lastSeen).replace(/^(Today|Yesterday)/, (day) => day.toLowerCase())}. This screen goes on by itself once the Mac is back.</p>}
           {now_.link === 'disconnected' && <button type="button" className="button" onClick={() => window.location.reload()}>Try again</button>}
-          {!down && phase === 'none' && <button type="button" className="button solid" onClick={() => go('start')}>Start a run</button>}
+          {!down && phase === 'none' && <StartAgain queue={plans.queue} onStart={() => go('start')} />}
         </section>
       )}
       {!status && phase === 'none' && last && <LastRun run={last} onOpen={() => go('history')} />}

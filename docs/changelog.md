@@ -13,6 +13,9 @@ written) stays in `files.md`, beside the file.
   said which. Pause, Resume, Set, Auto-restart and Every wave stood as they were after a press, with only a toast to say it was sent, and could be
   sent twice. Set came beside the stepper as a speed was picked and pushed the row about; a speed picked was put back when the
   game's changed under it, on the Mac too. The queue's line had its green dot and said "Next" with the Mac out of reach.
+- **[remote.md](remote.md), "The queue".** Until 2026-12-28 a capture that had ended with battles queued left "Start a run" alone on Live and
+  on the Mac's dashboard, and the queue's own button far down Start. The ✕ of a battle in the queue took it out at the press, beside
+  the arrow that moves it, and the toast did not say which.
 - **[remote.md](remote.md), "Start"** (the queue)**.** Until 2026-12-28 the queue's first battle was handed to the tool in the place of
   a battle asked for from Start that still waited there, unless the agent itself had passed that start on with the queue already
   filled. A capture started for "Tier 7 next" that found a battle in hand, with Tier 15 and Tier 7 queued after, played the battle in

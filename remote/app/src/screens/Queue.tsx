@@ -2,8 +2,9 @@ import type { RemoteStatus } from '@towercollect/protocol';
 import { battleOf, playedWith, queueBehindStart, queueWords, type QueueEntry } from '@towercollect/protocol/plans';
 import { count } from '../blocks/format';
 import type { Plans } from '../plans';
-import type { RemoteActions } from '../remote';
-import { Chevron, Icon, Notice, Panel } from '../ui';
+import { useRemote, waitingFor, type RemoteActions } from '../remote';
+import { situation } from '../standing';
+import { Chevron, ConfirmButton, Icon, Notice, Panel, PlayIcon } from '../ui';
 
 /// Why the queue waits, as a sentence: the agent writes it so (since 2026-12-24), but for the one this goes by to word its button.
 const said = (why: string) => why[0].toUpperCase() + why.slice(1);
@@ -57,13 +58,34 @@ export function Queue({ queue, actions, online, busy, attached, inHand = null, e
               </button>
               <button type="button" className="icon-button" aria-label={`${name} earlier`} title="Earlier" disabled={!online || busy || at === 0} onClick={() => move(at - 1)}><Icon name="up" /></button>
               <button type="button" className="icon-button" aria-label={`${name} later`} title="Later" disabled={!online || busy || at === last} onClick={() => move(at + 1)}><Icon name="down" /></button>
-              <button type="button" className="icon-button" aria-label={`take ${name} out`} title="Take out" disabled={!online || busy} onClick={() => actions.send('queueRemove', { id: entry.id })}><Icon name="close" /></button>
+              {/* (Asked first since 2026-12-28: it stands beside Later, and what was queued with a battle is gone with it.) */}
+              <ConfirmButton
+                label={<Icon name="close" />} named={`take ${name} out`} title={`Take ${name} out?`} className="out" tone="bad" disabled={!online || busy}
+                question="It is not played, and what it was to be played with is not kept." confirm="Take it out" onConfirm={() => actions.send('queueRemove', { id: entry.id, name })}
+              />
             </li>
           );
         })}
       </ol>
       <p className="note">{entries.length > 0 && 'Each starts when the battle before it ends: none is ended early. Press one to change it. '}{after}</p>
     </Panel>
+  );
+}
+
+/// What starts a run where it is said that none is on (Live, and the Mac's dashboard): the queue first, where one waits
+/// (since 2026-12-28; until then only "Start a run", with the queue's own button far down Start), and Start.
+export function StartAgain({ queue, onStart, className }: { queue: Plans['queue']; onStart: () => void; className?: string }) {
+  const { data, actions } = useRemote();
+  const waits = queue.waiting != null && queue.entries.length > 0, busy = waitingFor(data.commands, 'queueGo');
+  return (
+    <>
+      {waits && (
+        <button type="button" className={'button go' + (className ? ' ' + className : '') + (busy ? ' busy' : '')} disabled={!situation(data).online || busy} aria-busy={busy || undefined} onClick={() => actions.send('queueGo')}>
+          <PlayIcon />{busy ? 'Starting the queue…' : 'Start the queue'}
+        </button>
+      )}
+      <button type="button" className={'button' + (waits ? '' : ' solid') + (className ? ' ' + className : '')} onClick={onStart}>{!waits && <PlayIcon />}Start a run</button>
+    </>
   );
 }
 

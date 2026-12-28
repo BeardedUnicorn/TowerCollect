@@ -156,7 +156,7 @@ shown to be one's own, by the link in an email, before it is let in.
   hand: refused there, the tool goes on and starts the battle with what is in use, and that is told (`presetNotSet`, an alert since
   2026-12-23). The agent keeps the setups, 24 at the most.
 - **The queue** (since 2026-12-21). Add to queue puts what Start says at the end of a list of battles, 20 at the most, and Play next
-  before the others (since 2026-12-23), to be put in another order or taken out there. A press on one fills Start in with it, to be changed and saved in its
+  before the others (since 2026-12-23), to be put in another order or taken out there (asked first, by its name; since 2026-12-28). A press on one fills Start in with it, to be changed and saved in its
   place (`queueEdit`; since 2026-12-23); Start is then as it was. Each battle is played with the cards, the Workshop, the upgrades and the switches it was queued
   with: the cards and the Workshop are set at the main menu before it, the rest as it starts. Behind a Dissonant run or a tournament
   no cards are named unless they are chosen, as the tool goes back to the farm's. The card says what is being recorded, and what comes after the last. The dashboard and Live say what is next ("Next: Tier 9 · 2 more"), or, with the Mac out of reach or no capture under way, only that it is queued ("Queued: Tier 9 · 2 more"; since 2026-12-28). The tool holds one battle to
@@ -168,7 +168,7 @@ shown to be one's own, by the link in an email, before it is let in.
   switch is greyed. After the last the game goes to its main menu and the tool stops; it can be turned on again once the queue is
   empty. A tournament that is the last goes back to the farm it broke into for one battle more. While the queue waits, the tool stops when the battle in hand ends.
   No entry ends a battle early, and a tournament is entered by the free ticket alone, never for gems. After
-  Stop, a start that failed, or a start of the agent, the queue waits, and says why, until Continue is pressed; `./capture` starting itself
+  Stop, a start that failed, or a start of the agent, the queue waits, and says why, until Continue is pressed (with no capture it is Start the queue, which since 2026-12-28 also stands where Live and the Mac's dashboard say that none runs, before Start a run); `./capture` starting itself
   again after a crash is no stop.
 - **A goal** (since 2026-12-21; on Upcoming, and under Labs on Live). A number of coins to save for, typed, or taken from a next move with Save for
   this. It says between which days it is likely reached: by the coins a day of a good run and of a lean one, off the game's last export.

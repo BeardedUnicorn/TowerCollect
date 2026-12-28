@@ -319,10 +319,12 @@ export function Sheet({ open, onClose, label, children, className }: { open: boo
 /// A button whose first press asks and whose second, on the sheet, does. The sheet says what is
 /// asked in a title (`title`, else the button's own words) and what comes of it under that; the
 /// focus is on Cancel, so a key pressed without looking does nothing.
-export function ConfirmButton({ label, question, confirm, onConfirm, tone, disabled, className, title, busy }: {
+export function ConfirmButton({ label, question, confirm, onConfirm, tone, disabled, className, title, busy, named }: {
   label: ReactNode; question: string; confirm: string; onConfirm: () => void; tone?: 'bad' | 'warn'; disabled?: boolean; className?: string; title?: string;
   /// What was asked has yet to be answered: the button waits.
   busy?: boolean;
+  /// The name of a button that is a sign alone, small, as those of a row are.
+  named?: string;
 }) {
   const [asking, setAsking] = useState(false);
   // What was asked can no longer be done (the button has gone grey meanwhile): the sheet goes too.
@@ -330,7 +332,7 @@ export function ConfirmButton({ label, question, confirm, onConfirm, tone, disab
   const name = title ?? (typeof label === 'string' ? label : confirm);
   return (
     <>
-      <button type="button" className={'button ' + (tone ?? '') + (className ? ' ' + className : '') + (busy ? ' busy' : '')} disabled={disabled || busy} aria-busy={busy || undefined} onClick={() => setAsking(true)}>{label}</button>
+      <button type="button" aria-label={named} title={named} className={(named ? 'icon-button' : 'button ' + (tone ?? '')) + (className ? ' ' + className : '') + (busy ? ' busy' : '')} disabled={disabled || busy} aria-busy={busy || undefined} onClick={() => setAsking(true)}>{label}</button>
       <Sheet open={asking} onClose={() => setAsking(false)} label={name}>
         <h3>{name}</h3>
         <p>{question}</p>

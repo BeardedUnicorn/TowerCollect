@@ -310,6 +310,8 @@ button.setting { width: 100%; text-align: left; }
 .sheet form { display: flex; flex-direction: column; gap: var(--s-4); }
 /* The queue: a battle to a line, with what moves it */
 .icon-button { width: 40px; height: 40px; flex: none; display: grid; place-items: center; border-radius: var(--r-s); color: var(--text-2); }
+/* What takes a battle out stands apart from what moves it. */
+.queue li > .icon-button.out { margin-left: var(--s-2); }
 .icon-button:disabled { opacity: 0.3; }
 .icon-button svg { width: 18px; height: 18px; }
 .queue ol { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; }
