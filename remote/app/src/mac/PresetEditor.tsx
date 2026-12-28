@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, 
 import type { RunSummary } from '@towercollect/protocol';
 import { triedOf, type PresetStat, type PresetsRead, type PresetsSaved, type PresetTried, type Tried } from '@towercollect/protocol/presets';
 import { count, figure } from '../blocks/format';
-import { Chevron, ConfirmButton, EmptyState, Fold, Icon, Notice, Page, Panel, Setting, Sheet, Skeleton } from '../ui';
+import { Chevron, ConfirmButton, EmptyState, Fold, Icon, Notice, Page, Panel, Setting, Sheet, Skeleton, Switch } from '../ui';
 import { whenOf } from './clock';
 import { addEntry, changedPresets, copyPreset, entriesOf, fileOf, goalOf, levelOf, listOf, moveEntry, nameTaken, perksOf, presetIn, presetNamesIn, removeEntry, removePreset, setEntry, setField, setPerks, statNamed, statsOf, textOf, withField, withGoal, wrongWith, type Fields, type Goal, type Json, type PerkList, type PresetFile } from './presetEdit';
 
@@ -195,6 +195,11 @@ function Settings({ name, preset, cards, onField }: { name: string; preset: Fiel
             </div>}
           </div>
         )}
+        {/* A tournament's own preset ("tournament": true; the tool's since 2026-12-24). Until 2026-12-27 the editor showed
+            nothing of it: which preset a tournament was bought for by could be seen, and changed, in the file alone. */}
+        {!without && <Setting label="For tournaments" hint="Every tournament is bought for by this preset, whatever cards are in use. One preset only">
+          <Switch label="bought by in a tournament" on={preset.tournament === true} onChange={(on) => onField('tournament', on ? true : undefined)} />
+        </Setting>}
         <Setting label="Free upgrades counted on" hint="Levels expected free within this many waves are not bought"><NumberField label="waves of free upgrades counted on" value={whole('freeHorizonWaves') ?? 0} onChange={(next) => onField('freeHorizonWaves', next ?? 0)} /></Setting>
         <Setting label="Buy every" hint="Waves between two visits; empty: only when the game writes its export"><NumberField label="waves between visits" none="export" min={1} value={whole('everyWaves')} onChange={(next) => onField('everyWaves', next ?? undefined)} /></Setting>
         <Setting label="Cash never spent" hint="A number, or as the game writes it: 1.00M"><WordField label="cash never spent" value={String(preset.keepCash ?? 0)} onChange={(next) => onField('keepCash', next === '' ? 0 : /^\d+(\.\d+)?$/.test(next) ? Number(next) : next)} /></Setting>

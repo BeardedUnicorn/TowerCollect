@@ -187,6 +187,24 @@ describe('the editor', () => {
     expect(first).toHaveProperty('value', '149');
   });
 
+  it('says which preset a tournament is bought for by, and writes the change to that preset alone', async () => {
+    const desk = aDesk();
+    render(<Editor desk={desk} />);
+    const tournaments = await screen.findByRole('switch', { name: 'bought by in a tournament' });
+    expect(tournaments.getAttribute('aria-checked')).toBe('false');
+    fireEvent.click(tournaments);
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await screen.findByText(/^Saved\./);
+    const written = JSON.parse(desk.save.mock.calls[0][0]);
+    expect(written.Farm.tournament).toBe(true);
+    expect('tournament' in written.Push).toBe(false);
+    // Turned off again, the key is gone, not false.
+    fireEvent.click(screen.getByRole('switch', { name: 'bought by in a tournament' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(desk.save.mock.calls.length).toBe(2));
+    expect('tournament' in JSON.parse(desk.save.mock.calls[1][0]).Farm).toBe(false);
+  });
+
   it('tells a player with a capture running that its next battle takes the presets up', async () => {
     render(<Editor desk={aDesk()} capturing />);
     fireEvent.click(await screen.findByRole('button', { name: 'Rush' }));
