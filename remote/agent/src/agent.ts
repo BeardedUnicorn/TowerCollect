@@ -204,6 +204,16 @@ export class Agent {
   /// Auto-restart as the capture this agent started last said it, for the tool ./capture starts again after a crash
   /// with the options of its first start (since 2026-12-23).
   private restartWanted: boolean | null = null;
+  /// What was switched in the capture in hand since it was started: whether gems are taken, Demon Mode tapped and
+  /// upgrades bought, how much is filmed, and the game's speed. ./capture starts the tool again with the options of
+  /// the first start, so they are sent again as it comes up. (Until 2026-12-27 only the preset and the auto-restart
+  /// were: with Demon Mode or buying switched off from the phone, a tool started again after a recognition outage
+  /// tapped and bought as it was first told to.)
+  private switchedSince = new Map<string, { name: string; args: CommandArgs }>();
+  /// The tool that was sent the auto-restart wanted as it came up, until its status says it has it: what it says
+  /// before that is the option it was started with, and is not what is wanted. (Taken for it until 2026-12-27: a
+  /// tool that went away again before it had done the command was sent its own first option the next time.)
+  private puttingBack: AttachedTool | null = null;
   /// A startRun waiting for the capture it started to say hello.
   private starting: { id: string; timer: NodeJS.Timeout } | null = null;
   /// A capture asked for that waits for the tool to be built: nothing is launched yet.
@@ -323,6 +333,7 @@ export class Agent {
       tell: (name, args) => {
         // (An upgrade preset is kept as one chosen on its own is: ./capture starts the tool again with it.)
         if (name === 'setUpgradePreset' && this.capture && args.name) this.presetWanted = args.name;
+        this.noteSwitched(name, args);
         this.tool?.send({ type: 'cmd', name, args });
       },
       attached: () => this.tool?.mode === 'capture',
@@ -1036,7 +1047,12 @@ export class Agent {
       if (this.capture && this.presetWanted) this.sendPreset(tool, this.presetWanted);
       // So has it the auto-restart: turned off for the queue, or by hand, it was on again after a crash. (With battles
       // queued the queue sees to it, once the tool has its next battle again.)
-      if (this.capture && this.restartWanted !== null && !this.queue.first) tool.send({ type: 'cmd', name: 'setAutoRestart', args: { on: this.restartWanted } });
+      if (this.capture && this.restartWanted !== null && !this.queue.first) {
+        tool.send({ type: 'cmd', name: 'setAutoRestart', args: { on: this.restartWanted } });
+        this.puttingBack = tool;
+      }
+      // And what else was switched in it since (`switchedSince`).
+      if (this.capture) for (const each of this.switchedSince.values()) tool.send({ type: 'cmd', name: each.name, args: each.args });
     } else if (this.captureState === 'none') {
       this.setCapture('viewer');
     }
@@ -1145,7 +1161,10 @@ export class Agent {
     if (this.up) void this.store.set(branch.status, { ...status, updatedAt: this.store.stamp });
     for (const { text, warning } of statusNews(this.statusSaid, status)) this.log.event('run', text, warning);
     this.statusSaid = status;
-    if (tool.mode === 'capture' && this.capture) this.restartWanted = status.autoRestart;
+    if (tool.mode === 'capture' && this.capture && !(this.puttingBack === tool && this.restartWanted !== null && status.autoRestart !== this.restartWanted)) {
+      this.puttingBack = null;
+      this.restartWanted = status.autoRestart;
+    }
     this.tellWidget(tool.mode === 'capture' && stood !== null && stood !== standing(status));
     if (tool.mode === 'capture') this.queue.look();
     // A battle found in the game, or one the capture started and has set up: it is at the game, and recording.
@@ -1338,6 +1357,8 @@ export class Agent {
     // Kept for when buying is switched on later, or the capture is started again after a crash.
     this.presetWanted = preset.name;
     this.restartWanted = null;
+    this.switchedSince.clear();
+    this.puttingBack = null;
     const args = captureArguments(this.parts.socketFile, { ...asked, upgrades: preset.name });
     // (In the controls' words. The arguments themselves are in the launch's own file: machine.ts `startCapture`.)
     this.log.event('capture', `Starting a capture: ${launchWords({ ...asked, upgrades: preset.name })}`);
@@ -1610,7 +1631,10 @@ export class Agent {
           // (The battle in hand, recorded as it stands, is the one the preset is for: it is told at once.)
           if (kind === 'inHand' && upgrades !== undefined) this.sendPreset(tool, upgrades);
           // (Said with no id: it is the start's, which is what is answered.)
-          if (collect) tool.send({ type: 'cmd', name: 'setCollection', args: { name: collect } });
+          if (collect) {
+            this.noteSwitched('setCollection', { name: collect });
+            tool.send({ type: 'cmd', name: 'setCollection', args: { name: collect } });
+          }
           return this.toTool(tool, id, 'start', {
             kind, when, on: autoRestart, ...(tier !== null ? { tier } : {}), ...(speed !== null ? { speed } : {}), ...(dissonant ? { dissonant } : {}),
             ...(ticketGems ? { ticketGems } : {}), ...(upgrades !== undefined && kind !== 'inHand' ? { upgrades } : {}),
@@ -1793,7 +1817,18 @@ export class Agent {
   }
 
   /// A command for the tool, waited on for three minutes.
+  /// Keeps what a command switches in the capture in hand, for a tool that ./capture starts again (`switchedSince`).
+  private noteSwitched(name: string, args?: CommandArgs) {
+    if (!this.capture || !args) return;
+    if (name === 'setCollect' && typeof args.what === 'string' && typeof args.on === 'boolean') this.switchedSince.set(`collect ${args.what}`, { name, args: { what: args.what, on: args.on } });
+    if (name === 'setCollection' && typeof args.name === 'string') this.switchedSince.set('collection', { name, args: { name: args.name } });
+    if (name === 'setSpeed' && typeof args.speed === 'number') this.switchedSince.set('speed', { name, args: { speed: args.speed } });
+    // (Asked for anew: the tool's own word is taken again from here.)
+    if (name === 'setAutoRestart') this.puttingBack = null;
+  }
+
   private toTool(tool: AttachedTool, id: string, name: string, args?: CommandArgs) {
+    this.noteSwitched(name, args);
     const wait = this.parts.toolWaitMs ?? 3 * minute;
     // The tool is told how long the command stands (`notAfter`, by this Mac's clock, which is the
     // tool's too): past that it is given up here, and the tool must not then do it after all.

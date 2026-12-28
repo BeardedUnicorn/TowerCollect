@@ -394,6 +394,35 @@ test('a battle asked for after the one in hand leaves what the one in hand buys 
   await agent.leave();
 });
 
+test('what was switched in a capture is switched again in the tool ./capture starts after a crash', async () => {
+  const { agent, tap, socketFile } = await anAgent();
+  await tap('start', { kind: 'battle', tier: 7, on: true });
+  const tool = await aTool(socketFile, 'capture', 1);
+  // The first start said nothing of these, so the tool that comes up first is sent nothing.
+  assert.deepEqual(tool.heard.filter((each) => each.name === 'setCollect' || each.name === 'setSpeed'), []);
+  await tap('setCollect', { what: 'demon', on: false });
+  await tap('setCollect', { what: 'upgrades', on: false });
+  await tap('setCollect', { what: 'upgrades', on: true });
+  await tap('setSpeed', { speed: 4 });
+  await tap('setAutoRestart', { on: false });
+  await tool.say({ type: 'remoteStatus', status: { v: 1, mode: 'capture', state: 'capturing', folder: 'out/x', battle: 1, autoRestart: false, tournament: false, recogniserFailing: false, relaunches: 0, quiet: 0, driving: true } });
+  await tool.gone();
+  // ./capture starts the tool again with the options of the first start: Demon Mode on, x5.0, auto-restart on.
+  // (Until 2026-12-27 only the preset and the auto-restart were put back.)
+  const again = await aTool(socketFile, 'capture', 2);
+  const sent = (name: string) => again.heard.filter((each) => each.name === name).map((each) => each.args);
+  assert.deepEqual(sent('setCollect'), [{ what: 'demon', on: false }, { what: 'upgrades', on: true }]);
+  assert.deepEqual(sent('setSpeed'), [{ speed: 4 }]);
+  assert.deepEqual(sent('setAutoRestart'), [{ on: false }]);
+  // Its first status is of the options it was started with, before it has done what it was sent: that is not what
+  // is wanted, and a tool that goes away again there is not sent its own first option the next time.
+  await again.say({ type: 'remoteStatus', status: { v: 1, mode: 'capture', state: 'starting', folder: 'out/y', battle: 1, autoRestart: true, tournament: false, recogniserFailing: false, relaunches: 1, quiet: 0, driving: true } });
+  await again.gone();
+  const third = await aTool(socketFile, 'capture', 3);
+  assert.deepEqual(third.heard.filter((each) => each.name === 'setAutoRestart').map((each) => each.args), [{ on: false }]);
+  await agent.leave();
+});
+
 test('a preset given with a start to the capture in hand is its preset again after a crash', async () => {
   const { agent, tap, socketFile } = await anAgent();
   await tap('start', { kind: 'battle', tier: 7, upgrades: 'Farm' });
