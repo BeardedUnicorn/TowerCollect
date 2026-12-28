@@ -316,6 +316,21 @@ test('a start by hand is made with auto-restart off while battles are queued', a
   await agent.leave();
 });
 
+test('Continue hands the first entry over though it was with a tool before the agent was started again', async () => {
+  const { plans: keep } = kept({ queue: { entries: [{ id: 'a', start: { kind: 'battle', tier: 9 } }], next: 'a', waiting: null } });
+  const { agent, store, socketFile, tap } = await anAgent(undefined, { plans: keep, queueSettleMs: 0 });
+  const tool = await aTool(socketFile, 'capture');
+  answering(tool);
+  await tool.say(running());
+  await pause(30);
+  assert.equal(plans(store).queue?.waiting, 'The agent was started again');
+  await tap('queueGo');
+  await pause(40);
+  assert.deepEqual(asked(tool, 'start'), [{ kind: 'battle', when: 'next', tier: 9, upgrades: 'auto' }]);
+  assert.equal(plans(store).queue?.next, 'a');
+  await agent.leave();
+});
+
 test('a queue kept over a start of the agent waits', async () => {
   const { plans: keep } = kept({ queue: { entries: [{ id: 'a', start: { kind: 'battle', tier: 9 } }], next: null, waiting: null } });
   const { agent, store, socketFile, tap } = await anAgent(undefined, { plans: keep, queueSettleMs: 0 });

@@ -165,6 +165,11 @@ export class BattleQueue {
     return this.inLine(async () => {
       if (this.entries.length === 0) return { done: false, message: 'The queue is empty' };
       this.waiting = null;
+      // Continue hands the first entry over now, whatever a tool was given before: asked for again, it is the same
+      // battle to come. (An entry given before the agent was started again was still held to be with the tool: nothing
+      // was handed over, "The queue goes on" was said, and with auto-restart turned off for the queue the capture
+      // stopped at the battle's end with the queue unplayed. Seen in the code on 2026-12-27.)
+      this.next = null;
       this.parts.changed();
       await this.handOver(true);
       return this.waiting === null ? { done: true, message: 'The queue goes on' } : { done: false, message: sentence(this.waiting) };
@@ -246,7 +251,8 @@ export class BattleQueue {
     this.held = false;
     this.restartTold = false;
     if (this.entries.length === 0) return;
-    if (over) return this.waiting === null ? this.stand(captureEnded, false) : undefined;
+    // (Standing already, for another reason: the tool that had an entry is gone all the same.)
+    if (over) return this.waiting === null ? this.stand(captureEnded, false) : void (this.next = null);
     if (this.next === null) return;
     this.next = null;
     this.parts.changed();
