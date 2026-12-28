@@ -256,7 +256,13 @@ final class Driver: @unchecked Sendable {
     var speedSeen: Double? = nil
     /// The wave the driver is on, counted from the set-up's (0), and what the title showed for it.
     var currentTrip: Int = 0
-    var lastPanelKey: String? = nil
+    var lastPanelKey: String? = nil { didSet { titleIsLastBattles = false } }
+    /// The title kept is the battle before's: from where the capture counts a battle it starts itself
+    /// (`restartBattle`) until that battle's own title is read at its set-up, which is some 45 s by the main menu
+    /// (the cards, the perks, the tier). What is said meanwhile carries no title (`titleNow`). Until 2026-12-28
+    /// it carried the last battle's: in out/2026-12-28T01-03-02 the Tier 15 battle's perks, its start and
+    /// "Buying by upgrade preset Push" were all said at "Tier 7, wave 4700", on the phone too.
+    var titleIsLastBattles = false
     /// How many more times the wave's WAVE INFO has been looked at, after a first reading that
     /// was not complete. Two at most.
     var extraLooks: Int = 0
@@ -464,6 +470,8 @@ final class Driver: @unchecked Sendable {
     var menuLooks: Int = 0
     /// The wave the title last showed.
     var wave: Int? { lastPanelKey.flatMap { firstMatch(#"Wave(\d+)$"#, in: $0) }.flatMap { Int($0[1]) } }
+    /// That wave, for what is written down of the battle in hand: none while the title is the battle before's.
+    var waveRead: Int? { titleIsLastBattles ? nil : wave }
     /// In a lean battle (Collection.swift): the wave the tile showed when a wave was last let by since
     /// the last film, and how many were. `waveNow` is the wave the game is on, as far as is known: what
     /// the run decides by (the perk bar, an export's, the upgrades, gems) goes by it, and the trips by `wave`.

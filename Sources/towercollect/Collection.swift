@@ -98,8 +98,15 @@ func collectMode(asked: String, key: CoverageKey?, coverage: [CoverageKey: Int]?
 }
 
 /// The battle in hand's kind, as far as it is known: the title's tier, a tournament, the export's build.
+///
+/// A battle the capture has just started on a tier it picked has no title of its own until its set-up is done,
+/// and the title kept is the battle before's: the tier picked stands for it (`driver.tierAsked`, which the
+/// set-up lets go as it reads the title). Until 2026-12-28 the last battle's tier did: the queue says how a
+/// battle is filmed as it starts, and in out/2026-12-28T01-03-02 a Tier 15 battle began lean on "Tier 7 has 11
+/// battles recorded in full", and the Tier 7 farm after it on "Every wave: Tier 15 has 0 of 3", each put right
+/// some 45 s later at the first reading. Nothing was lost in those two: a lean battle films its first waves.
 func battleKey() -> CoverageKey? {
-    guard let tier = titleTierWave(lastPanelKey).tier else { return nil }
+    guard let tier = driver.tierAsked ?? titleTierWave(lastPanelKey).tier else { return nil }
     return CoverageKey(tier: tier, tournament: driver.tournament.isTournament, build: gameBuild)
 }
 

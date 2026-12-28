@@ -151,7 +151,7 @@ func noteTowerStats(_ panel: UpgradePanelView) {
         guard let raw = card.value, let value = cardValue(raw), let info = cardUpgrade(card, tab: tab, table: table) else { continue }
         let shown = cardLevel(card, info, multiplier: panel.multiplier, levels: driver.upgrades?.levels)
         driver.towerStats.take(TowerStat(stat: info.name, tab: tab, raw: mendCardFigure(raw), value: value, maxed: card.maxed, level: shown?.level,
-                                         levelBy: shown?.by, counted: countedLevel(info, besides: shown?.level), wave: driver.wave, at: at))
+                                         levelBy: shown?.by, counted: countedLevel(info, besides: shown?.level), wave: driver.waveRead, at: at))
     }
 }
 
@@ -186,7 +186,7 @@ func countedLevel(_ info: UpgradeInfo, besides level: Int?) -> Int? {
 func noteInfoLevel(_ card: UpgradeCard, _ info: UpgradeInfo, level: Int?, tab: UpgradeTab?) {
     guard options.stats, let level = level, let tab = tab, let raw = card.value, let value = cardValue(raw) else { return }
     driver.towerStats.take(TowerStat(stat: info.name, tab: tab, raw: mendCardFigure(raw), value: value, maxed: card.maxed, level: level,
-                                     levelBy: "info", counted: countedLevel(info, besides: level), wave: driver.wave, at: captureStamp().name))
+                                     levelBy: "info", counted: countedLevel(info, besides: level), wave: driver.waveRead, at: captureStamp().name))
 }
 
 /// Writes the stats shown since the last line as one `towerStats` line. `why` says when: "visit",
@@ -195,7 +195,7 @@ func writeTowerStats(why: String, extra: [String: Any] = [:]) {
     let stats = driver.towerStats.drain()
     guard !stats.isEmpty else { return }
     var fields: [String: Any] = ["why": why, "count": stats.count, "stats": stats.mapValues { $0.fields }]
-    if let wave = driver.wave { fields["wave"] = wave }
+    if let wave = driver.waveRead { fields["wave"] = wave }
     fields.merge(extra) { _, new in new }
     recordEvent("towerStats", fields)
 }

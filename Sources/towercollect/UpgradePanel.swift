@@ -411,6 +411,8 @@ final class UpgradeState: @unchecked Sendable {
         (stepRefusals, stepsOff) = (0, false)
         lastVisitWave = nil
         lastVisitTrip = nil
+        // (What the last battle waited for is not this one's: its first visit said it until 2026-12-28.)
+        waiting = nil
         infoRead = []
         turns = BracketTurns()
         choose(from: export)
@@ -441,6 +443,8 @@ final class UpgradeState: @unchecked Sendable {
         (stepRefusals, stepsOff) = (0, false)
         lastVisitWave = nil
         lastVisitTrip = nil
+        // (What the last battle waited for is not this one's: its first visit said it until 2026-12-28.)
+        waiting = nil
         infoRead = []
         turns = BracketTurns()
         choose(from: export)

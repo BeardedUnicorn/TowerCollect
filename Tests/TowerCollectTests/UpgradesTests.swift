@@ -708,6 +708,17 @@ private func export(wave: Int = 334, at: Date = Date(timeIntervalSince1970: 1_00
         #expect(state.preset?.name == "Farm")
     }
 
+    // 2026-12-28: a Tier 15 battle's first visit said "waiting: Health Regen, 228 more for $19.44B", the Tier 7 farm's.
+    @Test func whatABattleWaitedToBuyIsNotSaidOfTheNext() throws {
+        let state = try state("auto", export: ["PresetName": ["Push", "Farm"], "CurrentPreset": 1], writtenAt: at)
+        state.waiting = "Health Regen, 228 more for $19.44B"
+        state.newBattle(at: at)
+        #expect(state.waiting == nil)
+        state.waiting = "Health, 1 more for $312"
+        state.metPartWay()
+        #expect(state.waiting == nil)
+    }
+
     /// A state with a preset for the Attack-off run beside Farm, its export rewritten as a test asks.
     private func dissonantState(_ asked: String) throws -> (state: UpgradeState, write: ([String: Any], Date) throws -> Void) {
         let path = FileManager.default.temporaryDirectory.appendingPathComponent("tool_export-\(UUID().uuidString).json").path

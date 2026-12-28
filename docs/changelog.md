@@ -6,6 +6,14 @@ until then is moved here, in the words it had there, under the page and the head
 under. A note that says how to read a file an older run left (a column or an event no longer
 written) stays in `files.md`, beside the file.
 
+## 2026-12-28
+
+- **[driving.md](driving.md), "How much is filmed"** (auto)**.** Until 2026-12-28 a battle the capture started from the main menu was
+  counted by the tier of the battle before it until its first reading, some 45 s on: a Tier 15 battle began lean on Tier 7's eleven
+  battles, and the Tier 7 farm after it began on every wave for Tier 15's none. What was said in that time (the perks set, the
+  start, the upgrade preset) carried the last battle's title, so the phone read "Buying by upgrade preset Push (Tier 7, wave
+  4700)" of a Tier 15 battle; the new battle's first visit to the upgrades said what the last one had been waiting to buy.
+
 ## 2026-12-27
 
 - **[remote.md](remote.md), "The Mac app"** (the Perks row)**.** From 2026-12-25 to 2026-12-27 both apps said of every upgrade preset

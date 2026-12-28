@@ -109,7 +109,9 @@ is chosen (`Collection.swift`):
 - **auto** (the default): full while this kind of battle (its tier, farm or tournament, on this
   game build) has fewer than `--coverage` (3) battles of 300 rows or more recorded at full cadence
   under `out/`, and always for a tournament; lean after. A new game build starts full again. The
-  battles are counted off the driver when the run starts; until they are, it films every wave.
+  battles are counted off the driver when the run starts; until they are, it films every wave. A
+  battle the capture starts on a tier it picked at the main menu is counted by that tier from its
+  start (since 2026-12-28), before its own title has been read.
 
 `--collect full` (or `--every-wave`) and `--collect lean` force one. The phone's Live (under More
 controls) and the Mac app's controls have an **Every wave** switch (`setCollection`: on is full, off

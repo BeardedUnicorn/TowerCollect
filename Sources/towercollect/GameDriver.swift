@@ -1256,6 +1256,7 @@ func restartBattle() -> Bool {
     guard left, !stopRequested else { return false }
     writeTowerStats(why: "battle end")
     driver.battles += 1
+    driver.titleIsLastBattles = true
     driver.battleAfterEnd = driver.battles
     battleCounted()
     // The battle's own counts of waves not shown start again here: when the new battle's WAVE INFO

@@ -125,6 +125,26 @@ extension SharedStateTests {
             #expect(driver.tripsBegun == 5 + 1 + 49)
         }
 
+        // 2026-12-28: a Tier 15 battle started from the main menu behind a Tier 7 farm. For the 45 s to its set-up
+        // it was filmed by Tier 7's count, and its perks and its start were said at "Tier 7, wave 4700".
+        @Test func aBattleTheCaptureHasJustStartedIsNotSaidOrFilmedByTheTitleOfTheOneBefore() {
+            let (optionsBefore, keyBefore, tripsBefore, homeBefore, collectionBefore, asked, stale) = (options, driver.lastPanelKey, driver.tripsBegun, home, collection, driver.tierAsked, driver.titleIsLastBattles)
+            defer { (options, driver.lastPanelKey, driver.tripsBegun, home, collection, driver.tierAsked) = (optionsBefore, keyBefore, tripsBefore, homeBefore, collectionBefore, asked); driver.titleIsLastBattles = stale }
+            fresh(at: 4700)
+            #expect(titleNow() == "Tier7-Wave4700" && battleKey()?.tier == 7 && driver.waveRead == 4700)
+            // Counted as the next battle (`restartBattle`), and the main menu set to Tier 15 (`pauseAtOnce`).
+            driver.titleIsLastBattles = true
+            driver.tierAsked = 15
+            #expect(titleNow() == nil && driver.waveRead == nil)
+            #expect(battleKey()?.tier == 15)
+            // The trips still go by the title kept: the new battle's first wave is lower than it.
+            #expect(driver.wave == 4700)
+            // Its own title, read at the set-up, which lets the tier asked go.
+            driver.tierAsked = nil
+            driver.startNextTrip("Tier15-Wave1")
+            #expect(!driver.titleIsLastBattles && titleNow() == "Tier15-Wave1" && battleKey()?.tier == 15 && driver.waveRead == 1)
+        }
+
         // 2026-12-16: waves 890 to 920 of an Intro Sprint let by, and the next row said "since W884".
         @Test func wavesLetByInTensAreCountedToTheLastOfThem() {
             let (optionsBefore, keyBefore, tripsBefore, homeBefore, collectionBefore, wavePassed) = (options, driver.lastPanelKey, driver.tripsBegun, home, collection, driver.wavesPassedOver)

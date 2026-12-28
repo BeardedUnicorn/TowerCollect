@@ -398,6 +398,8 @@ func recordEvent(_ kind: String, _ fields: [String: Any] = [:], at: String? = ni
 /// The title the game is at now, as the driver keeps titles ("Tier7-Wave1030"): the modal's last,
 /// or in a lean battle the tile's wave since the last film (Collection.swift).
 func titleNow() -> String? {
+    // (None while the title kept is the battle before's: `Driver.titleIsLastBattles`.)
+    guard !driver.titleIsLastBattles else { return nil }
     guard let key = lastPanelKey, let now = driver.spineWave, now > (driver.wave ?? now) else { return lastPanelKey }
     return key.replacingOccurrences(of: #"Wave\d+$"#, with: "Wave\(now)", options: .regularExpression)
 }
