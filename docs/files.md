@@ -33,7 +33,10 @@ Mac app's editor.)
 cards and their presets, the workshop, the labs, every stat's in-run level. A capture copies it
 into `exports/` when a battle starts (each RETRY under `--auto-restart` too), each time the game
 rewrites it (every five minutes of real time), and when the battle ends, as
-`exports/b<battle>-<time>-<start|rewrite|end>.json`. The game's file is only read, and nothing
+`exports/b<battle>-<time>-<start|rewrite|end>.json`. A start copy is the export as it stood before
+the battle: the game writes none as a battle starts. One the game wrote at the main menu, found only
+once the battle is on, says no round is on and is kept as a start copy too (since 2026-12-28; a
+battle may so have two). The game's file is only read, and nothing
 else of the game's is. Each copy has a line in `events.jsonl`: `exportSaved`, with `why`,
 `battle`, `file`, `exportedAt` (the export's own time), `ageSeconds` (how old the export was when
 copied), `cardPreset` and `bytes`. An export whose bytes are those of the last copy is not stored

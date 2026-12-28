@@ -13,6 +13,9 @@ written) stays in `files.md`, beside the file.
   battles, and the Tier 7 farm after it began on every wave for Tier 15's none. What was said in that time (the perks set, the
   start, the upgrade preset) carried the last battle's title, so the phone read "Buying by upgrade preset Push (Tier 7, wave
   4700)" of a Tier 15 battle; the new battle's first visit to the upgrades said what the last one had been waiting to buy.
+- **[files.md](files.md), "The account a battle was played with".** Until 2026-12-28 an export the game wrote at the main menu, found
+  at the new battle's first look, was kept as that battle's rewrite: "b2-…-rewrite.json" under a Tier 15 battle's first wave
+  said Tier 7, wave 0 and no round on.
 
 ## 2026-12-27
 

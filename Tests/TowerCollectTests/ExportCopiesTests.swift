@@ -63,6 +63,29 @@ import Testing
         #expect(bench.copies == [start, rewrite, end, next].map { String($0.file.dropFirst("exports/".count)) })
     }
 
+    // 2026-12-28: the game wrote its export at the main menu while the perks were set, 21 s before BATTLE, and the
+    // first look of the Tier 15 battle kept it as that battle's rewrite: Tier 7, wave 0, no round on.
+    @Test func anExportWrittenWithNoRoundOnAndFoundInABattleIsKeptAsItsStartCopy() throws {
+        let bench = Bench()
+        let keeper = ExportKeeper(folder: bench.run, path: bench.export)
+        func write(_ fields: String, at: Date) {
+            FileManager.default.createFile(atPath: bench.export, contents: Data("{\(fields)}".utf8))
+            try? FileManager.default.setAttributes([.modificationDate: at], ofItemAtPath: bench.export)
+        }
+        write(#""CurrentTier":7,"CurrentWave":4700,"RoundActiveBool":true"#, at: began)
+        #expect(saved(keeper.keep(.end, battle: 1, now: began.addingTimeInterval(1)))?.why == .end)
+        // At the main menu, after the copy taken as the capture left for the next battle.
+        #expect(saved(keeper.keep(.start, battle: 2, now: began.addingTimeInterval(20))) == nil)
+        write(#""CurrentTier":7,"CurrentWave":0,"RoundActiveBool":false"#, at: began.addingTimeInterval(40))
+        let found = try #require(saved(keeper.poll(battle: 2, now: began.addingTimeInterval(103))))
+        #expect(found.why == .start && found.ageSeconds == 63)
+        #expect(found.file.hasPrefix("exports/b2-") && found.file.hasSuffix("-start.json"))
+        #expect(found.fields["why"] as? String == "start")
+        // The battle's own, five minutes on, is a rewrite as ever.
+        write(#""CurrentTier":15,"CurrentWave":13,"RoundActiveBool":true"#, at: began.addingTimeInterval(240))
+        #expect(saved(keeper.poll(battle: 2, now: began.addingTimeInterval(241)))?.why == .rewrite)
+    }
+
     @Test func theCopyHasTheExportsOwnBytesAndTheOriginalIsLeftAlone() throws {
         let bench = Bench()
         let keeper = ExportKeeper(folder: bench.run, path: bench.export)

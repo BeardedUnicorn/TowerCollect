@@ -107,6 +107,13 @@ final class ExportKeeper: @unchecked Sendable {
             seenModified = modified
             return .unchanged(file: file, ageSeconds: age)
         }
+        let export = parseGameExport(root, path: path, writtenAt: modified)
+        // Found in a battle, and written with no round on: the game wrote it at the main menu before the battle
+        // (as the capture set the perks there, on 2026-12-28), and no look fell between that and the battle's
+        // start. It is the export as it stood before the battle, which is what a start copy is, and is kept as
+        // one. Until 2026-12-28 it was kept as a rewrite of the battle: out/2026-12-28T01-03-02 has
+        // "b2-…-rewrite.json" under a Tier 15 battle's first wave, saying Tier 7 and wave 0.
+        let why = why == .rewrite && export.roundActive == false ? ExportCopyReason.start : why
         let file = "exports/b\(battle)-\(exportCopyStamp(now))-\(why.rawValue).json"
         do {
             try FileManager.default.createDirectory(atPath: "\(folder)/exports", withIntermediateDirectories: true)
@@ -117,7 +124,6 @@ final class ExportKeeper: @unchecked Sendable {
         seenModified = modified
         lastHash = hash
         lastFile = file
-        let export = parseGameExport(root, path: path, writtenAt: modified)
         // For a phone: the game's card presets and the one in use, whether or not the run buys
         // upgrades (which is where they were told from before).
         // Whether the battle in hand is a Dissonant run, and the tab it goes without: the export's
@@ -191,8 +197,10 @@ private func report(_ outcome: ExportCopyOutcome, why: ExportCopyReason, battle:
         // And so are the Vault's automations and the order of the life saves (LifeSaves.swift).
         noteLifeSaves(export, ageSeconds: copy.ageSeconds)
         // A start copy is the export as it stood before the battle: of the cards it says only what
-        // `startCopySaysCards` lets by.
-        if copy.why != .start || startCopySaysCards(export, cards, wave: driver.waveNow) {
+        // `startCopySaysCards` lets by. (One found in the battle and kept as its start copy says the cards the
+        // battle has: the copy taken as the capture left the main menu has all that was written before the cards
+        // were set there, and this one was written after it.)
+        if why != .start || startCopySaysCards(export, cards, wave: driver.waveNow) {
             // Whether the card preset in use has Second Wind and Demon Mode (DemonMode.swift).
             noteCardsInUse(export, ageSeconds: copy.ageSeconds)
             // And whether the cards to be swapped after Demon Mode can be (CardSwap.swift).
