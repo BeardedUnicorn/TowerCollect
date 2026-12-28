@@ -166,7 +166,12 @@ class WidgetsTest {
         assertNull(SpeedAsk.pressed(up, up = false, at(5.0), now + 1000))
         // Past the last there is, nothing; and one that is being sent is left to be sent.
         assertNull(SpeedAsk.pressed(null, up = false, at(0.5), now))
-        assertEquals(picked(10.0), SpeedAsk.pressed(picked(10.0), up = true, at(5.0), now))
+        assertEquals(picked(6.5), SpeedAsk.pressed(picked(6.5), up = true, at(5.0), now))
+        // From the top with the speed perk, which is no half: the half beside it, either way.
+        assertEquals(6.0, SpeedAsk.next(6.1, up = false)!!, 0.0)
+        assertEquals(6.5, SpeedAsk.next(6.1, up = true)!!, 0.0)
+        assertEquals(5.5, SpeedAsk.next(6.0, up = false)!!, 0.0)
+        assertEquals(picked(6.0), SpeedAsk.pressed(null, up = false, at(6.1), now))
         val sending = picked(6.0).copy(step = SpeedAsk.Step.SENDING)
         assertEquals(sending, SpeedAsk.pressed(sending, up = true, at(5.0), now))
         assertNull(SpeedAsk.pressed(null, up = true, null, now))
