@@ -222,7 +222,7 @@ export const watchingStatus: RemoteStatus = (() => {
   return { ...rest, driving: false };
 })();
 
-export async function anAgent(prepare: (parts: { store: FakeStore; machine: FakeMachine }) => void = () => {}, more: { pushWaitMs?: number; toolWaitMs?: number; endsWithinMs?: number; told?: { read(): unknown; write(value: unknown): void }; plans?: { read(): unknown; write(value: unknown): void }; queueSettleMs?: number; terminal?: TerminalViewer; stallTimes?: StallTimes; idleTimes?: IdleTimes; local?: LocalStore } = {}) {
+export async function anAgent(prepare: (parts: { store: FakeStore; machine: FakeMachine }) => void = () => {}, more: { pushWaitMs?: number; toolWaitMs?: number; endsWithinMs?: number; told?: { read(): unknown; write(value: unknown): void }; plans?: { read(): unknown; write(value: unknown): void }; accountTold?: { read(): unknown; write(value: unknown): void }; adoptedGoneMs?: number; queueSettleMs?: number; terminal?: TerminalViewer; stallTimes?: StallTimes; idleTimes?: IdleTimes; local?: LocalStore } = {}) {
   const store = new FakeStore();
   const machine = new FakeMachine();
   const said: string[] = [];
@@ -230,7 +230,8 @@ export async function anAgent(prepare: (parts: { store: FakeStore; machine: Fake
   const socketFile = `${mkdtempSync(`${tmpdir()}/tc-agent-`)}/remote.sock`;
   prepare({ store, machine });
   const elsewhere: string[] = [];
-  const agent = new Agent({ store, machine, log, socketFile, machineId: 'this-mac', elsewhere: (host) => elsewhere.push(host), ...more });
+  // (A capture the agent did not start is said to have stopped at once here, unless a test waits for it.)
+  const agent = new Agent({ store, machine, log, socketFile, machineId: 'this-mac', elsewhere: (host) => elsewhere.push(host), adoptedGoneMs: 0, ...more });
   await agent.start();
   await pause(5);
   let sent = 0;

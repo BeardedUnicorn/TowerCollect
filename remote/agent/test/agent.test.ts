@@ -1187,6 +1187,51 @@ test('a lab that is done is told with what its slot does now, and one swapped by
   await all.agent.leave();
 });
 
+test('an idle lab slot an agent before this one told of is not told again as the agent starts', async () => {
+  const at = Date.now();
+  const account = { exportedAt: at, labs: [{ slot: 1, name: 'Damage', level: 5, endsAt: at + 3_600_000 }, { slot: 2 }] };
+  let kept: unknown = null;
+  const told = (from: unknown) => ({ read: () => from, write: (value: unknown) => { kept = value; } });
+  // The first agent has nothing kept: the slot is news, and what it read is kept.
+  const first = await anAgent(({ machine }) => { machine.accounts = [account]; }, { accountTold: told(null) });
+  await pause(30);
+  // (Read as the agent starts, before a phone is there to be told: the log has it.)
+  const idle = (all: typeof first) => all.said.filter((line) => /Lab slot 2 has nothing in it/.test(line)).length;
+  assert.equal(idle(first), 1);
+  assert.deepEqual((kept as { labs: unknown }).labs, account.labs);
+  await first.agent.leave();
+  // The agent after it reads the same slots. (Until 2026-12-27 each start told of the slot again.)
+  const second = await anAgent(({ machine }) => { machine.accounts = [{ ...account, exportedAt: at + 1 }]; }, { accountTold: told(kept) });
+  await pause(30);
+  assert.equal(idle(second), 0);
+  await second.agent.leave();
+});
+
+test('a capture the agent did not start is waited for when its tool goes, and has what was switched in it put back', async () => {
+  const all = await anAgent(() => {}, { adoptedGoneMs: 150 });
+  await all.phone(true);
+  const stopped = () => all.pushed.filter((each) => each.title === 'The capture stopped').length;
+  // One started in a terminal, or one that outlived the agent before this.
+  const tool = await aTool(all.socketFile, 'capture', 1);
+  await all.tap('setCollect', { what: 'demon', on: false });
+  await tool.gone();
+  await pause(40);
+  // ./capture starts its tool again within the wait: nothing is said, and Demon Mode is switched off in it again.
+  // (Until 2026-12-27 "The capture stopped" was told at each such start, and nothing was put back.)
+  assert.equal(stopped(), 0);
+  const again = await aTool(all.socketFile, 'capture', 2);
+  await pause(200);
+  assert.equal(stopped(), 0);
+  assert.deepEqual(again.heard.filter((each) => each.name === 'setCollect').map((each) => each.args), [{ what: 'demon', on: false }]);
+  // Gone and not back: it has stopped, and what was switched in it is another capture's no longer.
+  await again.gone();
+  await pause(250);
+  assert.equal(stopped(), 1);
+  const other = await aTool(all.socketFile, 'capture', 3);
+  assert.deepEqual(other.heard.filter((each) => each.name === 'setCollect'), []);
+  await all.agent.leave();
+});
+
 test('a tower that stands idle is told once, and is over with a capture', async () => {
   const idle = { found: true, refused: false, cardPresets: ['Farm'], ageSeconds: 1, roundActive: false };
   const all = await anAgent(({ machine }) => { machine.exported = { ...idle, roundActive: true }; }, { idleTimes: { afterMs: 1000, freshMs: 600_000 } });

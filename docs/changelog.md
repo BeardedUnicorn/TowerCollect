@@ -56,6 +56,11 @@ written) stays in `files.md`, beside the file.
   wave 1). After a battle the rows counted with no wave lower (begun after an end that was seen), `stats.csv`'s `battle` stayed
   one behind to the run's end; its first line or two of that battle still may.
 
+- **[remote.md](remote.md), "The agent"** (a capture it did not start; what it has told)**.** Until 2026-12-27 a capture started in a
+  terminal, or one that had outlived the agent before, was said to have stopped each time `./capture` started its tool again, stood
+  the queue still until Continue, and had nothing put back that had been switched in it. Every start of the agent told again of each
+  idle lab slot, of the speed-ups ending within the hour and of an idle tower: only what was told of the tournament was kept.
+
 ## 2026-12-26
 
 - **[driving.md](driving.md), "Second Wind and Demon Mode".** Until 2026-12-26 nothing pressed Missile Barrage: its green button was
