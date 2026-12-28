@@ -854,6 +854,8 @@ func pauseAtOnce(app: String, folder: String, foreground: Bool, kind: BattleKind
     while Date() < giveUp, !stopRequested {
         // (Waiting for a battle is going on, not being stuck: the agent's watch is told so.)
         stampAlive()
+        // (Nor is waiting with text recognition out: the run ends itself for `./capture`, as its loop would.)
+        restartIfRecognitionIsOut()
         // The phone may ask for a battle on a tier while one is waited for (RemoteCommands.swift).
         // What it asks is tapped in the game's own window, as the rest of the run is.
         if !foreground { clickMode = .background }

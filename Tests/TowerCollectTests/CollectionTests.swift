@@ -99,6 +99,15 @@ extension SharedStateTests {
             fresh(at: 1000)
             options.demonOnSecondWind = true
             #expect(leanFilmDue(tile: 1001) == !driver.demon.isOff)
+            // Tapped, with the count yet to say so: filmed on until it has, for Nuke's watch goes by the count of
+            // Second Wind. (Until 2026-12-27 only where a card swap waited: the next film was fifty waves on.)
+            let demonBefore = driver.demon
+            defer { driver.demon = demonBefore }
+            options.demonOnSecondWind = false
+            driver.demon.tapped(after: nil, wave: 1000)
+            #expect(driver.demon.tapUnconfirmed != nil && leanFilmDue(tile: 1001))
+            driver.demon.tapUnconfirmed = nil
+            #expect(!leanFilmDue(tile: 1001))
         }
 
         @Test func theWavesLetByMoveWhatIsDecidedByAndTheFilmsRowStandsForThem() {

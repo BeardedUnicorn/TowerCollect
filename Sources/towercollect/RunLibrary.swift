@@ -809,6 +809,9 @@ func doneBefore(_ folder: String, now: Date = Date()) -> DoneBefore? {
         for event in jsonLines("\(root)/\(before)/events.jsonl", having: ["\"battleStarted\"", "\"tournamentEntry\""]) {
             switch event["kind"] as? String {
             case "battleStarted":
+                // (One the tool only saw begin was the player's: the battle asked for is still to come. Counted
+                // until 2026-12-27, it let a battle queued by --tier go at the next start.)
+                if event["by"] as? String == "seen" { break }
                 done.battleStarted = true
                 if event["by"] as? String == "Tournament" { done.tournamentEntered = true }
                 if event["by"] as? String == "Dissonant Run" { done.dissonantStarted = true }
@@ -823,6 +826,22 @@ func doneBefore(_ folder: String, now: Date = Date()) -> DoneBefore? {
         before = earlier
     }
     return done
+}
+
+/// When the run `folder` is of began: the start of the first of the folders it carries on, by its name. The
+/// folder's own where it carries none on.
+func runBegan(_ folder: String, now: Date = Date()) -> Date {
+    let path = (folder as NSString).standardizingPath, root = (path as NSString).deletingLastPathComponent
+    var first = (path as NSString).lastPathComponent
+    if var before = folderCarriedOn(by: folder, now: now) {
+        for _ in 0..<100 {
+            first = before
+            guard let run = FileManager.default.contents(atPath: "\(root)/\(before)/run.json").flatMap({ try? JSONSerialization.jsonObject(with: $0) }) as? [String: Any],
+                  let earlier = run["continues"] as? String, earlier < before else { break }
+            before = earlier
+        }
+    }
+    return stampDate(first) ?? now
 }
 
 /// The speed the run `folder` carries on had slowed the game from for Demon Mode's watch, where it had not set

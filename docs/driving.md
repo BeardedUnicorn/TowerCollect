@@ -195,7 +195,8 @@ box did not answer), with a `battleNotStarted` event (`why`, `screen`).
 (`battle-ended-<time>.png`), clicks RETRY, sets the new battle up and carries on in the same
 folder. A new battle's waves start again from 1 in `readings.jsonl`; `events.jsonl` has a
 `battleEnded` line (wave, tier, what killed the tower) and a `battleStarted` line between them.
-The run then only ends when it is stopped, by End battle (since 2026-12-16), or after `--hours`.
+The run then only ends when it is stopped, by End battle (since 2026-12-16), or after `--hours`, which are of the run
+and not of each start of the tool `./capture` makes (since 2026-12-27).
 A Dissonant run is not made again (since 2026-12-17): its boost goes by the best wave its tab has
 reached on the tier, so a second that gets no further gives nothing. A usual battle on its tier comes
 after it, by HOME and the main menu, with the card preset there was before it. One ended for a

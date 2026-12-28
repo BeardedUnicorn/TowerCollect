@@ -34,6 +34,17 @@ written) stays in `files.md`, beside the file.
   last one after it had ended, for its own: x6.0 after the perk, x1.0 while Demon Mode was waited for. A `--keep-speed` run started
   again during that wait kept x1.0 for the rest of the battle and for every battle after it.
 
+- **[driving.md](driving.md), "Auto-restart" and "Text recognition".** Until 2026-12-27 a look the recogniser gave nothing for,
+  on the box a battle ended on, was taken for the box having gone: RETRY was said to be tapped with nothing tapped, a battle
+  was waited for ten minutes, and the run ended with a status `./capture` does not start it again for. `--hours` was counted
+  from each start of the tool. A run started again during a tournament it had entered stopped at the tournament's box,
+  auto-restart or not, and a battle the tool had only seen begin let one queued with `--tier` go at the next start.
+- **[driving.md](driving.md), "Second Wind and Demon Mode".** Until 2026-12-27 the three seconds after which the watch gives a
+  Second Wind up for want of a button, or taps with the bar unread, were started again with every stretch at home, which is a
+  second: neither came, and it was thirty seconds without the button that gave one up. In a lean battle, with Demon Mode tapped
+  in the wave Second Wind was seen on the bar, the next film was fifty waves on, and Nuke's watch, which goes by the film's
+  count of Second Wind, did not start.
+
 ## 2026-12-26
 
 - **[driving.md](driving.md), "Second Wind and Demon Mode".** Until 2026-12-26 nothing pressed Missile Barrage: its green button was

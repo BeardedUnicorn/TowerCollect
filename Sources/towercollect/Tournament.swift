@@ -942,6 +942,12 @@ func inADissonantRun() -> Bool {
 /// Its boost goes by the best wave its tab has reached on the tier, and by nothing else. Until
 /// 2026-12-17 auto-restart made the same run again: in the night of 2026-12-15 four without Defense
 /// reached waves 1,489, 1,626, 1,620 and 286, and the last two took three and a half hours for no boost.
+/// The farm after a tournament's battle met by a start that carries on the run that entered it: none is kept
+/// (it was that process's), so it is as one entered from the main menu, which a farm follows with auto-restart on.
+func farmAfterATournamentCarriedOn() -> Driver.Farm? {
+    options.tournamentEnteredBefore ? Driver.Farm(tier: nil, dissonant: nil, onlyWithRestart: true) : nil
+}
+
 func farmAfterDissonant() -> Bool {
     guard driver.nextTier == nil, !driver.tournament.isTournament, inADissonantRun() else { return false }
     let tier = farmInHand()?.tier

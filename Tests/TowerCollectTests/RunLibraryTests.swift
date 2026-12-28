@@ -820,6 +820,14 @@ final class MadeUpRuns {
         let dissonant = MadeUpRuns()
         dissonant.folder(at: 36000, waves: [5], events: [dissonant.event(36001, "battleStarted", #""by":"Dissonant Run","disabled":"Defense disabled""#)])
         #expect(doneBefore("\(dissonant.root)/\(MadeUpRuns.stamp(36200))") == DoneBefore(battleStarted: true, dissonantStarted: true))
+        // A battle the tool only saw begin was the player's: the one asked for with --tier is still to come.
+        let seen = MadeUpRuns()
+        seen.folder(at: 36000, waves: [5], events: [seen.event(36001, "battleStarted", #""by":"seen","wave":1"#)])
+        #expect(doneBefore("\(seen.root)/\(MadeUpRuns.stamp(36200))") == DoneBefore())
+        // --hours is of the run: it began with the first of the folders this start carries on.
+        #expect(runBegan(live) == stampDate(MadeUpRuns.stamp(36000)))
+        #expect(runBegan("\(MadeUpRuns().root)/\(MadeUpRuns.stamp(36200))") == stampDate(MadeUpRuns.stamp(36200)))
+        _ = second
         // No folder carried on (none there, or the one there last written to too long ago): not known.
         #expect(doneBefore("\(MadeUpRuns().root)/\(MadeUpRuns.stamp(36200))") == nil)
         #expect(doneBefore(live, now: Date().addingTimeInterval(runRelaunchGapSeconds + 60)) == nil)

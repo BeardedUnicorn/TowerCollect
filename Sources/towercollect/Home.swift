@@ -143,9 +143,13 @@ func watchHome(for seconds: Double) -> HomeOutcome {
     clickWindow = window
     // A trip that ended on STATS, or the modal opened by hand: closed.
     if let image = picture(of: window), modalShowing(image) { _ = closeModalQuick() }
-    // What the Demon Mode watch times (no button, the bar unread) starts again with each stretch at
-    // home: the time away (a wave's film, a visit, a pop-up closed) was not watched.
-    driver.demon.restartTimers()
+    // What the Demon Mode watch times (no button, the bar unread) starts again after a time away from home
+    // (a wave's film, a visit, a pop-up closed), which was not watched. Not between two stretches at home that
+    // follow on: a stretch is a second, and started again with each, the three seconds the watch gives up after
+    // with no button, or taps after with the bar unread, never came (until 2026-12-27; it was thirty seconds of
+    // `buttonGone` that gave a Second Wind up, at x1).
+    if homeWatchedUntil.map({ Date().timeIntervalSince($0) > 1.5 }) ?? true { driver.demon.restartTimers() }
+    defer { homeWatchedUntil = Date() }
     if demonWatchOn { armDemonWatch(first: nil) }
     // Demon Mode tapped, or no longer waited for: the game goes on at the speed it had.
     if driver.demon.slowedFrom != nil { settleDemonSpeed() }
@@ -466,6 +470,9 @@ enum WavePass {
         return listWaits || keepsSpeed(at: speed) && (overran || filmsSinceDuties >= filmsAtMost)
     }
 }
+
+/// When the last stretch at home ended (`watchHome`).
+nonisolated(unsafe) var homeWatchedUntil: Date? = nil
 
 /// The speed the game goes at now (`WavePass.speed`).
 func speedNow() -> Double { WavePass.speed(asked: options.gameSpeed, seen: driver.speedSeen) }

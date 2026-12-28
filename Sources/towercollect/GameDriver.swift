@@ -1125,19 +1125,45 @@ func endedFile() -> String { options.autoRestart ? "battle-ended-\(captureStamp(
 /// Clicks RETRY on the box a battle ended on until the box has gone: true when it has. A panel
 /// left open over the box is closed first. A box with no RETRY (a tournament's) is never tapped,
 /// and stays: false.
+///
+/// A look the recogniser gave nothing for says nothing of the box: it is looked at again, for as long as an
+/// outage is waited out, and the run is ended for `./capture` to start again when one is due
+/// (`restartIfRecognitionIsOut`). Until 2026-12-27 such a look was "the box has gone": with recognition failing
+/// as a battle ended (the end box's perk list and ROUND STATS are the most it reads in a battle), RETRY was said
+/// to be tapped with nothing tapped, a battle was waited for ten minutes, and the run ended with a status
+/// `./capture` does not start again for.
 func clickRetry() -> Bool {
-    for _ in 0..<6 where !stopRequested {
-        guard let seen = look() else { pause(0.5); continue }
+    var tries = 0
+    let unreadUntil = Date().addingTimeInterval(RecogniserOutage.patience + 30)
+    while tries < 6, !stopRequested {
+        guard let seen = look() else { tries += 1; pause(0.5); continue }
+        if seen.screen == .unreadable, Date() < unreadUntil {
+            restartIfRecognitionIsOut()
+            pause(1)
+            continue
+        }
+        tries += 1
         // A panel left open over the box (ROUND STATS, the perks) hides RETRY: close it first.
         if closePopUp(seen) { continue }
         guard let retry = retryButton(in: seen.words) else {
-            if seen.screen != .battleEnded { return true }
+            if seen.screen != .battleEnded, seen.screen != .unreadable { return true }
             pause(0.5)
             continue
         }
         tap(seen.point(retry), wait: 1.2, purpose: .retry)
     }
     return false
+}
+
+/// Between a battle's end and the next one's set-up the loop's own asking is not reached (`runStats`): asked here,
+/// whether text recognition has been out long enough for the run to end itself and be started again.
+func restartIfRecognitionIsOut(now: Date = Date()) {
+    guard scriptedGame == nil else { return }
+    if RecogniserOutage.restartDue(failingSince: recogniser.failingSince, now: now, underScript: RecogniserOutage.underScript, stuck: recognitionGate.stuck,
+                                   failingsBegun: recogniser.failingsBegun) {
+        recordRecogniserTroubles()
+        restartForRecognition()
+    }
 }
 
 /// Whether the tournament asked for waits for the Mac to be plugged in: said, in the log and to the

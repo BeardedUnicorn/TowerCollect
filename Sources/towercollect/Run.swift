@@ -487,7 +487,9 @@ func runStats() -> Never {
             // first), and the farm started again; so is one entered from the main menu, with
             // auto-restart on. Otherwise the run ends, and the box is left for the player: another
             // tournament battle takes a ticket, which is theirs to spend.
-            if let farm = driver.farmAfterTournament, farmGoesOn(farm, autoRestart: options.autoRestart) {
+            // (A start by `./capture` during a tournament the run had entered has no farm kept: the one that follows
+            // with auto-restart on, on the tier the menu has. Until 2026-12-27 such a run stopped at the box.)
+            if let farm = driver.farmAfterTournament ?? farmAfterATournamentCarriedOn(), farmGoesOn(farm, autoRestart: options.autoRestart) {
                 driver.farmAfterTournament = nil
                 print(timePrefix(stamp()) + paint("The tournament battle has ended: \(why). Back to the farm" + (farm.tier.map { " on Tier \($0)" } ?? "") + ".", .bold, .cyan))
                 driver.nextTier = farm.tier
@@ -1266,7 +1268,9 @@ func runMain() -> Never {
             print(warning("The capture was started again: the current battle is not ended, which was asked of the first start alone."))
         }
     }
-    deadline = options.hours.map { Date().addingTimeInterval($0 * 3600) }
+    // --hours is of the run, not of this start of it: counted from the first folder of those this one carries on.
+    // (From each start until 2026-12-27: --hours 6 with an outage at the fifth hour ended at the eleventh.)
+    deadline = options.hours.map { (environment["TOWER_CAPTURE_RELAUNCH"] != nil ? runBegan(outDir) : Date()).addingTimeInterval($0 * 3600) }
 
     if options.captureCheck {
         checkCapture()
