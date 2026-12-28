@@ -161,7 +161,8 @@ test('an entry of the queue never ends a battle: each is asked for after the one
   await tap('queueAdd', tier('a', 9, { cards: 'Push', upgrades: 'Push', on: true }));
   await tap('queueAdd', tier('b', 3));
   await pause(120);
-  assert.deepEqual(asked(tool, 'start'), [{ kind: 'battle', when: 'next', tier: 9 }]);
+  // Its upgrade preset goes with it, for the perks the tool sets before the battle begins.
+  assert.deepEqual(asked(tool, 'start'), [{ kind: 'battle', when: 'next', tier: 9, upgrades: 'Push' }]);
   assert.deepEqual(asked(tool, 'setCardPreset'), [{ name: 'Push' }]);
   // What it buys is not changed under the battle in hand.
   assert.deepEqual(asked(tool, 'setUpgradePreset'), []);
@@ -170,7 +171,8 @@ test('an entry of the queue never ends a battle: each is asked for after the one
   assert.deepEqual(asked(tool, 'setUpgradePreset'), [{ name: 'Push' }]);
   await tool.say(running({ battle: 2, tier: 9, wave: 1 }));
   await pause(60);
-  assert.deepEqual(asked(tool, 'start').at(-1), { kind: 'battle', when: 'next', tier: 3 });
+  // One that names none is on the card preset's own, said so: the entry before it named Push.
+  assert.deepEqual(asked(tool, 'start').at(-1), { kind: 'battle', when: 'next', tier: 3, upgrades: 'auto' });
   assert.ok(asked(tool, 'start').every((args) => args?.when === 'next'));
   await tool.say(started('BATTLE'));
   assert.equal(plans(store).queue, undefined);
@@ -344,7 +346,7 @@ test('a tool started again by ./capture is given the next battle again, with no 
   answering(second);
   await second.say(running());
   await pause(60);
-  assert.deepEqual(asked(second, 'start'), [{ kind: 'battle', when: 'next', tier: 9 }]);
+  assert.deepEqual(asked(second, 'start'), [{ kind: 'battle', when: 'next', tier: 9, upgrades: 'auto' }]);
   await agent.leave();
 });
 

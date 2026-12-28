@@ -139,6 +139,22 @@ export function list<T>(value: T[] | Record<string, T> | null | undefined): T[] 
   return Array.isArray(value) ? value.filter((each) => each != null) : Object.values(value);
 }
 
+/// The catalog as the screens read it, from the database or from the agent's own tree: a list is a list however it was
+/// kept, and what is absent is null. One reader for both since 2026-12-27: each had its own, a list of the catalog's
+/// fields, and the presets' perks (in the catalog since 2026-12-25) were in neither, so that both apps said of every
+/// upgrade preset that it names no perks, and never how the tool's setting of them went.
+export function catalogOf(value: Partial<Catalog> | null): Catalog | null {
+  if (!value) return null;
+  const perks = list(value.upgradePresetPerks).map((each) => ({ preset: each.preset, ban: list(each.ban), rank: list(each.rank) }));
+  return {
+    cardPresets: list(value.cardPresets), cardPreset: value.cardPreset ?? null,
+    workshopPresets: list(value.workshopPresets), workshopPreset: value.workshopPreset ?? null, upgradePresets: list(value.upgradePresets),
+    upgradePresetPerks: perks.length > 0 ? perks : null, dissonantPresets: value.dissonantPresets ?? null,
+    tier: value.tier ?? null, updatedAt: value.updatedAt ?? 0,
+    tournament: value.tournament ? { ...value.tournament, results: list(value.tournament.results) } : null, tournamentEntry: value.tournamentEntry === true, account: value.account ?? null,
+  };
+}
+
 export function deviceId(): string {
   const key = 'towercollect.device';
   let id = localStorage.getItem(key);

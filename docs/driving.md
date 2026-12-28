@@ -272,14 +272,18 @@ A perk is named as `perks.json` has it, or with your own figures as the game wri
 them at the main menu, after the cards, before each battle it starts from there: it opens PERKS, takes out the
 bans that are not wanted and puts in those that are, and drags the rows of Auto Pick into place. As many are used as
 the labs allow (Ban Perks, Auto Pick Ranking), counted on the screen: those further down each list wait for the next
-level. One the game does not list (a weapon's perk without the weapon) gives its place to the next. A list left out is left as the game has it,
+level, and since 2026-12-27 the log, the `perksSet` event (`banSlots`, `rankSlots`) and the apps say how many fitted
+("3 of 4 bans fit the Ban Perks lab"). One the game does not list (a weapon's perk without the weapon) gives its place to the next. A list left out is left as the game has it,
 and so is everything with a preset that has no `"perks"`. First Perks and the Auto Pick Perks setting are never touched; with Auto Pick off the
 ranking does nothing, and the log says so.
-Which preset it is goes by the card preset in use, read off the Cards screen, or by the kind of a Dissonant run. What
+Which preset it is goes by the card preset in use, read off the Cards screen, or by the kind of a Dissonant run; one named
+from the apps (for the run, or since 2026-12-27 with the battle asked for: a start from Start or the queue carries it, and
+the tool keeps it for that battle) is that one, also in a run that buys nothing. What
 the game has is read off the PERKS box, not from the export, which may be from before you changed something; with nothing to change
 nothing is tapped in it. A battle by RETRY starts on the perks the last one had: where the export says they are not the
-preset's, the tool goes by HOME instead. A tournament has no perks, and none are set for one. If they cannot all be set the battle is started all
-the same: it is said in the log, and in the `perksSet` event. Since 2026-12-25 the apps show it too, under Upgrades among the run's
+preset's, the tool goes by HOME instead; so it does, since 2026-12-27, from an end box it finds as it starts. A tournament has no perks, and none are set for one. If they cannot all be set the battle is started all
+the same: it is said in the log, and in the `perksSet` event. The battle after such a try is left to RETRY, the one after that is tried again,
+and after three tries running that failed they are left for the rest of the run (since 2026-12-27). Since 2026-12-25 the apps show it too, under Upgrades among the run's
 controls: the perks of the preset in use, and whether they were set as it has them, not all of them (with the reason), or not by the
 tool in this run ([remote.md](remote.md), "The Mac app").
 `./capture --perks-set "Dissonant Utility"` sets those of that preset and starts nothing.

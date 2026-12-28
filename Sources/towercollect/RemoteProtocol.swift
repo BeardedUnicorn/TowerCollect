@@ -107,6 +107,10 @@ struct RemotePerksSet: Codable, Sendable, Equatable {
     var preset: String
     var done: Bool
     var why: String? = nil
+    /// How many of the preset's bans and ranks the game has room for, as the PERKS box showed (since 2026-12-27;
+    /// `PerkLoadout.banSlots`). Absent for a list the preset leaves out, and from a tool before that.
+    var banSlots: Int? = nil
+    var rankSlots: Int? = nil
 }
 
 /// The perks an upgrade preset is played with: those never offered, and the order Auto Pick takes them in.
@@ -221,6 +225,9 @@ struct RemoteArgs: Codable, Sendable, Equatable {
     var when: String? = nil
     /// start a tournament: the most gems a ticket may cost when the free one is used (0 or absent: the free ticket only).
     var ticketGems: Int? = nil
+    /// start: the upgrade preset the battle asked for is bought by and has its perks set from, or "auto" for the
+    /// card preset's own (since 2026-12-27). Absent: as the run stands.
+    var upgrades: String? = nil
 }
 
 /// A line from the agent: the dashboard's "ready", "show" and "cmd", a command with its id and

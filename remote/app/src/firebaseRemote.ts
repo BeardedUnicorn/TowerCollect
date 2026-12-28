@@ -10,22 +10,12 @@ import {
   type DashViewFrame, type RemoteEvent, type RemoteStatus, type RunSummary, type ViewRequest, type WidgetSummary,
 } from '@towercollect/protocol';
 import { allowSpeedWidget, auth, database, leaveSpeedWidget, pushToken, signOut, speedWidget, stopSpeedWidget, updateWidgets } from './firebase';
-import { deviceId, emptyData, frameReader, list, type Remote, type RemoteActions, type RemoteData, type SentCommand } from './remote';
+import { catalogOf, deviceId, emptyData, frameReader, list, type Remote, type RemoteActions, type RemoteData, type SentCommand } from './remote';
 
 export function useUser(): User | null | undefined {
   const [user, setUser] = useState<User | null | undefined>(undefined);
   useEffect(() => onAuthStateChanged(auth, setUser), []);
   return user;
-}
-
-function catalogOf(value: Partial<Catalog> | null): Catalog | null {
-  if (!value) return null;
-  return {
-    cardPresets: list(value.cardPresets), cardPreset: value.cardPreset ?? null,
-    workshopPresets: list(value.workshopPresets), workshopPreset: value.workshopPreset ?? null, upgradePresets: list(value.upgradePresets), dissonantPresets: value.dissonantPresets ?? null,
-    tier: value.tier ?? null, updatedAt: value.updatedAt ?? 0,
-    tournament: value.tournament ? { ...value.tournament, results: list(value.tournament.results) } : null, tournamentEntry: value.tournamentEntry === true, account: value.account ?? null,
-  };
 }
 
 function runOf(value: RunSummary): RunSummary {

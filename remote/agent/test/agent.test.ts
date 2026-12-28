@@ -370,9 +370,27 @@ test('a run started in place of the one in hand takes the preset chosen', async 
   const tool = await aTool(socketFile, 'capture');
   await tap('startRun', { tier: 7, upgrades: 'push' });
   await pause(20);
-  assert.deepEqual(tool.heard.slice(-2).map((each) => [each.name, each.args?.name ?? each.args?.tier]), [['setUpgradePreset', 'Push'], ['start', 7]]);
+  // The preset goes with the start, by the name the file has it under: the tool keeps it for the battle it is for.
+  assert.deepEqual(tool.heard.slice(-1).map((each) => [each.name, each.args?.tier, each.args?.upgrades]), [['start', 7, 'Push']]);
+  assert.deepEqual(tool.heard.filter((each) => each.name === 'setUpgradePreset'), []);
   // The older name, with a capture there, ends the battle in hand first, as the phone's confirm said.
   assert.equal(tool.heard.at(-1)?.args?.when, 'now');
+  await agent.leave();
+});
+
+test('a battle asked for after the one in hand leaves what the one in hand buys by alone', async () => {
+  const { agent, tap, socketFile } = await anAgent();
+  const tool = await aTool(socketFile, 'capture');
+  await tap('start', { kind: 'battle', tier: 12, when: 'next', upgrades: 'Push' });
+  await pause(20);
+  // (Until 2026-12-27 the preset was sent on its own, at once, and the farm in hand was bought by Push's list.)
+  assert.deepEqual(tool.heard.filter((each) => each.name === 'setUpgradePreset'), []);
+  assert.deepEqual(tool.heard.filter((each) => each.name === 'start').map((each) => [each.args?.when, each.args?.upgrades]), [['next', 'Push']]);
+  // The battle in hand, recorded as it stands, is the one a preset is for: it is told at once.
+  await tap('start', { kind: 'inHand', upgrades: 'Farm' });
+  await pause(20);
+  assert.deepEqual(tool.heard.filter((each) => each.name === 'setUpgradePreset').map((each) => each.args?.name), ['Farm']);
+  assert.equal(tool.heard.at(-1)?.args?.upgrades, undefined);
   await agent.leave();
 });
 

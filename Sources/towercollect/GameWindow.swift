@@ -838,6 +838,8 @@ func pauseAtOnce(app: String, folder: String, foreground: Bool, kind: BattleKind
     // The battle the cards have been set for: once for each kind asked for while one is waited for.
     var cardsReadyFor: String? = nil
     var boxesClosed = 0
+    // An end box found with RETRY to come: weighed once whether RETRY will do, and gone by HOME where it will not.
+    var retryWeighed = false, retryByHome = false
     var asked: String { options.tournament ? "usual" : options.dissonant ?? "usual" }
     let giveUp = Date().addingTimeInterval(600)
     /// A battle found in hand, with one asked for (--auto-start --tier, a Dissonant run, a tournament): the one
@@ -919,7 +921,18 @@ func pauseAtOnce(app: String, folder: String, foreground: Bool, kind: BattleKind
             // The box of a battle that is over, with another asked for: by HOME and the main menu, where its
             // tier, its kind or the tournament is. RETRY starts the old battle again, and the one asked for
             // waited behind all of it.
-            if battleAskedForByTheMenu(options), homeTaps < 5, let home = homeButton(in: seen.words) {
+            // So is one RETRY would start on what the last battle was left with: a card swapped in it, or perks that
+            // are not its preset's (`restartBattle` goes by HOME for the same; since 2026-12-27. Until then a capture
+            // started, or started again, over the box tapped RETRY whatever the battle before had left).
+            if !retryWeighed, options.autoRestart, !battleAskedForByTheMenu(options), tournamentTier(in: seen.words) == nil,
+               retryButton(in: seen.words) != nil, homeButton(in: seen.words) != nil {
+                retryWeighed = true
+                if cardsSwapped() != nil || perksDifferNow() {
+                    retryByHome = true
+                    options.autoStart = true
+                }
+            }
+            if battleAskedForByTheMenu(options) || retryByHome, homeTaps < 5, let home = homeButton(in: seen.words) {
                 homeTaps += 1
                 clickMode = foreground ? .screen : .background
                 clickWindow = window

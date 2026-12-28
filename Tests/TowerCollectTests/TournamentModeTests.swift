@@ -144,7 +144,9 @@ extension SharedStateTests {
             let (optionsBefore, nextBefore, gemsBefore) = (options, driver.nextTier, driver.nextTournament)
             let (farmBefore, endBefore, watchBefore) = (driver.farmAfterTournament, driver.endForStart, driver.tournament)
             let (kindBefore, speedBefore, battleKindBefore) = (driver.nextKind, driver.nextSpeed, driver.battleKind)
+            let (presetBefore, askedBefore) = (driver.nextPreset, driver.presetAsked)
             defer {
+                (driver.nextPreset, driver.presetAsked) = (presetBefore, askedBefore)
                 (driver.nextKind, driver.nextSpeed, driver.battleKind) = (kindBefore, speedBefore, battleKindBefore)
                 (options, driver.nextTier, driver.nextTournament) = (optionsBefore, nextBefore, gemsBefore)
                 (driver.farmAfterTournament, driver.endForStart, driver.tournament) = (farmBefore, endBefore, watchBefore)
@@ -153,6 +155,7 @@ extension SharedStateTests {
             options.stats = true
             (driver.nextTier, driver.nextTournament, driver.farmAfterTournament, driver.endForStart) = (nil, nil, nil, false)
             (driver.nextKind, driver.nextSpeed) = (nil, nil)
+            (driver.nextPreset, driver.presetAsked) = (nil, nil)
             body()
         }
 
@@ -217,6 +220,45 @@ extension SharedStateTests {
                 queueDriverCommand(DriverCommand(id: nil, name: "start", args: RemoteArgs(tier: 10, kind: "battle", when: "next")))
                 doDriverCommands(at: .battle)
                 #expect(driver.farmAfterTournament == Driver.Farm(tier: 10, dissonant: nil))
+            }
+        }
+
+        /// The upgrade preset a start names is the battle's it asks for: kept until that battle is started, and the
+        /// battle in hand is bought by its own until then. (Until 2026-12-27 a start named none, and the agent sent it
+        /// apart: at once from Start, so the farm in hand was bought by the next battle's list; from the queue only
+        /// once the battle had begun, by when its perks had been set from the preset before.)
+        @Test func theUpgradePresetOfABattleAskedForNextWaitsForThatBattle() throws {
+            guard (try? loadUpgradeTable()) != nil else { return }
+            let file = FileManager.default.temporaryDirectory.appendingPathComponent("presets-\(UUID().uuidString).json")
+            try Data(#"{ "Farm": { "buy": [] }, "Push": { "buy": [] } }"#.utf8).write(to: file)
+            defer { try? FileManager.default.removeItem(at: file) }
+            putBackAfter {
+                let upgradesBefore = driver.upgrades
+                defer { driver.upgrades = upgradesBefore }
+                driver.upgrades = nil
+                (options.upgradePresets, options.upgrades) = (file.path, "auto")
+                (driver.tournament, driver.battleKind) = (TournamentWatch(), .usual)
+                _ = takeDriverCommands()
+                var next = RemoteArgs(tier: 12, kind: "battle", when: "next")
+                next.upgrades = "Push"
+                queueDriverCommand(DriverCommand(id: nil, name: "start", args: next))
+                doDriverCommands(at: .battle)
+                #expect(driver.nextTier == 12 && driver.nextPreset == "Push" && driver.presetAsked == nil && options.upgrades == "auto")
+                #expect(perksAskedBy() == "auto")
+                // As the battle is started it is taken, before its perks are looked at.
+                takePresetNext()
+                #expect(driver.nextPreset == nil && driver.presetAsked == "Push" && perksAskedBy() == "Push")
+                // The battle in hand, asked for alone, lets a preset that waited go.
+                driver.nextPreset = "Farm"
+                queueDriverCommand(DriverCommand(id: nil, name: "start", args: RemoteArgs(kind: "inHand")))
+                doDriverCommands(at: .battle)
+                #expect(driver.nextPreset == nil)
+                // Waiting for a battle, the one asked for is the next thing: its preset is taken at once.
+                var first = RemoteArgs(tier: 7, kind: "battle")
+                first.upgrades = "Farm"
+                queueDriverCommand(DriverCommand(id: nil, name: "start", args: first))
+                doDriverCommands(at: .waitingForBattle)
+                #expect(driver.nextPreset == nil && driver.presetAsked == "Farm")
             }
         }
 

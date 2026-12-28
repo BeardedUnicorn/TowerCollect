@@ -11,7 +11,7 @@ import {
 } from '@towercollect/protocol';
 import type { BuildStep } from '@towercollect/protocol/builds';
 import type { ChangesAt } from '@towercollect/protocol/changes';
-import { emptyData, list, type Remote, type RemoteActions, type RemoteData, type SentCommand } from '../remote';
+import { catalogOf, emptyData, list, type Remote, type RemoteActions, type RemoteData, type SentCommand } from '../remote';
 import type { CausesSaid, LinkState, MacConnection } from './link';
 
 /// The dashboard's frames, as its terminal viewer is sent them.
@@ -49,16 +49,6 @@ const emptyFrames: MacFrames = { hello: null, status: null, panels: null, view: 
 /// The lines kept of each log: what the panels can scroll back through.
 export const logKept = 2000;
 export const agentLogKept = 500;
-
-function catalogOf(value: Partial<Catalog> | null): Catalog | null {
-  if (!value) return null;
-  return {
-    cardPresets: list(value.cardPresets), cardPreset: value.cardPreset ?? null,
-    workshopPresets: list(value.workshopPresets), workshopPreset: value.workshopPreset ?? null, upgradePresets: list(value.upgradePresets), dissonantPresets: value.dissonantPresets ?? null,
-    tier: value.tier ?? null, updatedAt: value.updatedAt ?? 0,
-    tournament: value.tournament ? { ...value.tournament, results: list(value.tournament.results) } : null, tournamentEntry: value.tournamentEntry === true, account: value.account ?? null,
-  };
-}
 
 function runOf(value: RunSummary): RunSummary {
   return { ...value, folders: list(value.folders), battles: list(value.battles) };

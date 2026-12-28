@@ -1583,21 +1583,25 @@ export class Agent {
           }
           this.startsByHand.set(id, asked.kind);
           // The run in hand takes it: the battle asked for comes after the battle in hand, or ends
-          // it first ('now'). Its preset is changed in passing.
+          // it first ('now'). Its preset goes with it, and the tool keeps it for that battle. (Until 2026-12-27 it
+          // was sent on its own, at once: the battle in hand was bought by the next battle's list from there on.)
+          let upgrades: string | undefined;
           if (args.upgrades !== undefined) {
             const preset = presetAsked(args.upgrades, this.machine.presets());
             if (!preset.missing) {
+              upgrades = preset.name ?? 'auto';
               // (Kept as one chosen on its own is: ./capture starts the tool again with the first start's.)
-              if (this.capture) this.presetWanted = preset.name ?? 'auto';
-              this.sendPreset(tool, preset.name ?? 'auto');
+              if (this.capture) this.presetWanted = upgrades;
             }
           }
           const { kind, tier, when, autoRestart, speed, dissonant, ticketGems, collect } = asked;
+          // (The battle in hand, recorded as it stands, is the one the preset is for: it is told at once.)
+          if (kind === 'inHand' && upgrades !== undefined) this.sendPreset(tool, upgrades);
           // (Said with no id: it is the start's, which is what is answered.)
           if (collect) tool.send({ type: 'cmd', name: 'setCollection', args: { name: collect } });
           return this.toTool(tool, id, 'start', {
             kind, when, on: autoRestart, ...(tier !== null ? { tier } : {}), ...(speed !== null ? { speed } : {}), ...(dissonant ? { dissonant } : {}),
-            ...(ticketGems ? { ticketGems } : {}),
+            ...(ticketGems ? { ticketGems } : {}), ...(upgrades !== undefined && kind !== 'inHand' ? { upgrades } : {}),
           });
         }
         if (this.capture || this.starting || this.building) return fail('A capture is already starting: wait for it to reach the game');

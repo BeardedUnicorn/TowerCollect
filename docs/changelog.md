@@ -6,6 +6,18 @@ until then is moved here, in the words it had there, under the page and the head
 under. A note that says how to read a file an older run left (a column or an event no longer
 written) stays in `files.md`, beside the file.
 
+## 2026-12-27
+
+- **[remote.md](remote.md), "The Mac app"** (the Perks row)**.** From 2026-12-25 to 2026-12-27 both apps said of every upgrade preset
+  that it "names no perks", and that the game's were left as they are, whatever the tool had set: the catalog's `upgradePresetPerks`
+  was in the tool's and the agent's telling and not in what either app read of it. With that put right the row still said "4 banned,
+  11 ranked. Set as the preset has them" of a Farm three of whose bans and seven of whose ranks the labs had room for.
+- **[driving.md](driving.md), "Buying upgrades"** (a preset's perks)**.** Until 2026-12-27 a start said no upgrade preset. The agent
+  sent it apart: from the queue once the battle had begun, by when its perks had been set at the main menu from the preset of the
+  battle before; from Start at once, so that the battle in hand was bought by the next battle's list. In a run started with buying
+  off a preset named from the apps never reached the perks. One try at the perks that did not finish left every later battle of the
+  run to RETRY, and an end box found as the tool started was RETRYed whatever its perks.
+
 ## 2026-12-26
 
 - **[driving.md](driving.md), "Second Wind and Demon Mode".** Until 2026-12-26 nothing pressed Missile Barrage: its green button was

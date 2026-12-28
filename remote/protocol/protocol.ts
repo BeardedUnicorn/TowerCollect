@@ -210,7 +210,9 @@ export interface RemoteEvent {
 }
 
 /// How the perks of an upgrade preset were last set: whose, whether all were as asked after, and why not.
-export interface PerksSet { preset: string; done: boolean; why?: string | null }
+/// `banSlots` and `rankSlots` (since 2026-12-27) are how many of the preset's bans and ranks the game has room for,
+/// as the PERKS box showed: a preset may name more, for when a lab gives more. Absent for a list it leaves out.
+export interface PerksSet { preset: string; done: boolean; why?: string | null; banSlots?: number | null; rankSlots?: number | null }
 /// The perks an upgrade preset is played with: those never offered, and the order Auto Pick takes them in.
 /// Either list may be absent (the database keeps no empty one).
 export interface PresetPerks { preset: string; ban?: string[]; rank?: string[] }
@@ -332,7 +334,8 @@ export interface CommandArgs {
   what?: Collect;
   /// startRun, startMonitor: what the run is started without.
   without?: Collect[];
-  /// startRun, startMonitor: the upgrade preset the run buys by. Absent or "auto": the card preset's own.
+  /// start, startRun, startMonitor: the upgrade preset the run buys by. Absent or "auto": the card preset's own.
+  /// (Since 2026-12-27 the tool is told it with the start, and keeps it for the battle it is for: `RemoteArgs.upgrades`.)
   upgrades?: string;
   /// setUpgradePreset ("auto" follows the card preset), setCardPreset, setWorkshopPreset
   name?: string;

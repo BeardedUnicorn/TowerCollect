@@ -171,6 +171,24 @@ func keepPresetAsked(_ name: String, presets: [String]) -> DriverOutcome {
     return .did(options.upgrades == nil ? "Upgrade buying is off: \(by) is bought by once it is switched on" : "The capture buys by \(by) from its first battle")
 }
 
+/// The upgrade preset asked for, taken from here on: bought by at once where a battle's upgrades are read, and the
+/// one whose perks the next battle started from the main menu is given (`perksAskedBy`).
+func takePreset(_ name: String) -> DriverOutcome {
+    guard let upgrades = driver.upgrades else {
+        // Nothing read to buy by yet: a battle is waited for, or nothing is bought.
+        do {
+            return keepPresetAsked(name, presets: Array(try loadPresets(options.upgradePresets ?? upgradePresetsPath, table: loadUpgradeTable()).keys))
+        } catch {
+            return .failed("Upgrades cannot be bought: \(error)")
+        }
+    }
+    let kept = keepPresetAsked(name, presets: Array(upgrades.presets.keys))
+    guard kept.done else { return kept }
+    upgrades.asked = name
+    upgrades.choose(from: upgrades.exportPath.flatMap(readGameExport))
+    return .did(upgrades.preset.map { "Buying by upgrade preset \($0.name) (\(upgrades.presetWhy))" } ?? "No upgrade preset to buy by now (\(upgrades.presetWhy))")
+}
+
 /// What a capture that only watches says to a command that would work the game (it was started to read
 /// WAVE INFO as the player leaves it open, and taps nothing).
 let onlyWatchingText = "This capture only watches the game: it taps nothing in it"
@@ -280,19 +298,7 @@ private func perform(_ command: DriverCommand, at moment: DriverMoment) -> Drive
         }
     case "setUpgradePreset":
         guard let name = command.args.name?.trimmingCharacters(in: .whitespaces), !name.isEmpty else { return .failed("No preset was named") }
-        guard let upgrades = driver.upgrades else {
-            // Nothing read to buy by yet: a battle is waited for, or nothing is bought.
-            do {
-                return keepPresetAsked(name, presets: Array(try loadPresets(options.upgradePresets ?? upgradePresetsPath, table: loadUpgradeTable()).keys))
-            } catch {
-                return .failed("Upgrades cannot be bought: \(error)")
-            }
-        }
-        let kept = keepPresetAsked(name, presets: Array(upgrades.presets.keys))
-        guard kept.done else { return kept }
-        upgrades.asked = name
-        upgrades.choose(from: upgrades.exportPath.flatMap(readGameExport))
-        return .did(upgrades.preset.map { "Buying by upgrade preset \($0.name) (\(upgrades.presetWhy))" } ?? "No upgrade preset to buy by now (\(upgrades.presetWhy))")
+        return takePreset(name)
     case "start":
         return start(command, at: moment)
     case "setCollection":
@@ -388,6 +394,7 @@ private func start(_ command: DriverCommand, at moment: DriverMoment) -> DriverO
         driver.nextTier = nil
         driver.nextSpeed = nil
         driver.nextKind = nil
+        driver.nextPreset = nil
         driver.nextTournament = nil
         driver.farmAfterTournament = nil
         driver.endForStart = false
@@ -410,6 +417,7 @@ private func start(_ command: DriverCommand, at moment: DriverMoment) -> DriverO
     func take(atOnce: Bool) {
         takeAutoRestart(args)
         takeSpeed(args, atOnce: atOnce)
+        takePresetAsked(args, atOnce: atOnce)
         guard atOnce else { driver.nextKind = tab.map { .dissonant($0) } ?? .usual; return }
         driver.nextKind = nil
         options.dissonant = tab
@@ -462,6 +470,34 @@ private func takeSpeed(_ args: RemoteArgs, atOnce: Bool) {
     driver.nextSpeed = nil
     runAtSpeed(speed)
     chooseSpeed(speed)
+}
+
+/// The upgrade preset, as a start asks for it: the run's at once, or kept for the battle it is for
+/// (`driver.nextPreset`; since 2026-12-27).
+///
+/// Until then a start said none. The agent sent it apart: from the queue only once the battle had begun, by when
+/// its perks had been set at the main menu from the preset of the battle before (queue Push after Farm, and
+/// Push's battle was played on Farm's bans and ranking); and from Start at once, so that the battle in hand was
+/// bought by the next battle's list from there to its end.
+private func takePresetAsked(_ args: RemoteArgs, atOnce: Bool) {
+    guard let name = args.upgrades?.trimmingCharacters(in: .whitespaces), !name.isEmpty else { return }
+    guard atOnce else { driver.nextPreset = name; return }
+    driver.nextPreset = nil
+    sayPresetNotTaken(name, takePreset(name))
+}
+
+/// A preset a start named that there is none of: said, and the battle is started all the same, bought by as before.
+private func sayPresetNotTaken(_ name: String, _ outcome: DriverOutcome) {
+    guard !outcome.done else { return }
+    print(timePrefix(stamp()) + warning("The upgrade preset \(name) asked for with the battle was not taken: \(outcome.message ?? "it could not be")."))
+}
+
+/// The upgrade preset kept for the battle that is now being started: before its perks are looked at, and
+/// before the main menu sets them (`restartBattle`).
+func takePresetNext() {
+    guard let name = driver.nextPreset else { return }
+    driver.nextPreset = nil
+    sayPresetNotTaken(name, takePreset(name))
 }
 
 /// The kind kept for the battle that is now being started: from here on it is what the main menu is asked for.
@@ -521,7 +557,7 @@ private func startTournament(_ args: RemoteArgs, at moment: DriverMoment) -> Dri
     // What was asked for last is what comes: a battle asked for before it, and not started yet, is let go with its
     // kind and its speed, as a battle asked for lets a tournament go. (Until 2026-12-24 its tier stayed, and where
     // the tournament was not entered that battle was started in its place.)
-    (driver.nextTier, driver.nextKind, driver.nextSpeed) = (nil, nil, nil)
+    (driver.nextTier, driver.nextKind, driver.nextSpeed, driver.nextPreset) = (nil, nil, nil, nil)
     takeSpeed(args, atOnce: now)
     // (A Dissonant run ended for the tournament was not played out: it is made again after it.)
     driver.farmAfterTournament = farmInHand(finished: !now)

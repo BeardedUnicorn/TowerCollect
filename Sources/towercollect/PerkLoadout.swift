@@ -203,6 +203,13 @@ struct PerkLoadout: Equatable, Sendable {
     var moved: [String] = []
     /// Asked for and not on the game's list (a weapon's perk without the weapon): the next in line took the slot.
     var missing: [String] = []
+    /// How many perks the game lets be banned, and how many it ranks, as the box showed them (the Ban Perks and
+    /// Auto Pick Ranking labs' levels): nil for a list the set leaves out, or one whose head was not read. A
+    /// preset may name more than fit, for when a lab gives more, and until 2026-12-27 nothing said how many had:
+    /// Farm names four bans and eleven ranks, three and seven were set, "Set as the preset has them" was said of
+    /// all of them, and the fourth ban was offered and taken at wave 2,421 that day.
+    var banSlots: Int? = nil
+    var rankSlots: Int? = nil
     var why: String? = nil
     var changed: Bool { !out.isEmpty || !put.isEmpty || !moved.isEmpty }
 }
@@ -303,6 +310,7 @@ private func setBans(_ names: [String], _ catalog: PerkCatalog, _ result: inout 
     var gone: Set<Int> = [], tries: [Int: Int] = [:]
     for _ in 0..<40 where !stopRequested {
         guard let (seen, box, slots) = perksHead(.ban, catalog) else { result.why = "the banned perks could not be read"; return false }
+        result.banSlots = slots
         let banned = box.rows.filter(\.banned), wanted = Array(asked.filter { !gone.contains($0) }.prefix(slots))
         // What the taps so far came to, by the slots.
         for perk in tries.keys {
@@ -350,6 +358,7 @@ private func setRanking(_ names: [String], _ catalog: PerkCatalog, _ result: ino
     var gone: Set<Int> = [], tries: [Int: Int] = [:]
     for _ in 0..<60 where !stopRequested {
         guard let (seen, box, slots) = perksHead(.ranking, catalog) else { result.why = "the ranking could not be read"; return false }
+        result.rankSlots = slots
         let wanted = Array(asked.filter { !gone.contains($0) }.prefix(slots))
         guard let wrong = wanted.indices.first(where: { box.rows[$0].perk != wanted[$0] }) else { return true }
         // Those out of sight are fetched before any is put in order: one that comes down at the top pushes
@@ -428,14 +437,17 @@ func setPerks(of preset: UpgradePreset) -> PerkLoadout? {
     var fields: [String: Any] = ["preset": preset.name, "done": result.done, "put": result.put, "out": result.out, "moved": result.moved, "missing": result.missing,
                                  "seconds": (Date().timeIntervalSince(began) * 10).rounded() / 10]
     if let why = result.why { fields["why"] = why }
+    if let slots = result.banSlots { fields["banSlots"] = slots }
+    if let slots = result.rankSlots { fields["rankSlots"] = slots }
     recordEvent("perksSet", fields)
     // What the apps say under the preset in use (RemoteProtocol.swift).
-    remoteFacts.withLock { $0.perksSet = RemotePerksSet(preset: preset.name, done: result.done, why: result.why) }
+    remoteFacts.withLock { $0.perksSet = RemotePerksSet(preset: preset.name, done: result.done, why: result.why, banSlots: result.banSlots, rankSlots: result.rankSlots) }
     let changed = [result.out.isEmpty ? nil : "let back: \(result.out.joined(separator: ", "))", result.put.isEmpty ? nil : "banned: \(result.put.joined(separator: ", "))",
                    result.moved.isEmpty ? nil : "moved: \(result.moved.joined(separator: ", "))"].compactMap { $0 }
     if result.done {
         print(timePrefix(stamp()) + paint("Perks: set for \(preset.name)" + (changed.isEmpty ? ", as they were" : " (\(changed.joined(separator: "; ")))"), .cyan)
               + (result.missing.isEmpty ? "" : paint("; not on the game's list: \(result.missing.joined(separator: ", "))", .dim)))
+        if let waiting = perksWaiting(set, result) { print(timePrefix(stamp()) + paint("Perks: \(waiting).", .dim)) }
         if !set.rank.isEmpty, findGameExport().flatMap(readGameExport)?.perkChoices?.autoPick == false {
             print(timePrefix(stamp()) + warning("Perks: Auto Pick Perks was off in the last battle: the ranking does nothing until it is on."))
         }
@@ -443,6 +455,14 @@ func setPerks(of preset: UpgradePreset) -> PerkLoadout? {
         print(timePrefix(stamp()) + warning("Perks: not all as \(preset.name) has them: \(result.why ?? "they could not be set")" + (changed.isEmpty ? "" : " (\(changed.joined(separator: "; ")))") + "."))
     }
     return result
+}
+
+/// What of a set did not fit the labs, in words, or nil where all of it did: "3 of 4 bans fit the Ban Perks
+/// lab, 7 of 11 ranks the Auto Pick Ranking lab: the rest wait for a level".
+func perksWaiting(_ set: PerkSet, _ result: PerkLoadout) -> String? {
+    let said = [result.banSlots.flatMap { $0 < set.ban.count ? "\($0) of \(set.ban.count) bans fit the Ban Perks lab" : nil },
+                result.rankSlots.flatMap { $0 < set.rank.count ? "\($0) of \(set.rank.count) ranks the Auto Pick Ranking lab" : nil }].compactMap { $0 }
+    return said.isEmpty ? nil : said.joined(separator: ", ") + ": the rest wait for a level"
 }
 
 /// The preset whose battle comes next, of those that say which perks: for a Dissonant run its tab's, and for
@@ -454,7 +474,7 @@ private func perksPreset(dissonant kind: String?) -> (preset: UpgradePreset?, mo
     // battle's start went to the Cards screen first, and failed for it.)
     guard scriptedGame == nil || options.upgradePresets != nil else { return (nil, false) }
     guard let presets = try? loadPresets(options.upgradePresets ?? upgradePresetsPath, table: loadUpgradeTable()), presets.values.contains(where: { $0.perks != nil }) else { return (nil, false) }
-    let asked = options.upgrades ?? "auto"
+    let asked = perksAskedBy()
     if let kind = kind {
         let tab = DissonantTab(rawValue: kind)
         guard let without = tab ?? dissonantTabInBox() else { return (nil, tab == nil) }
@@ -471,6 +491,11 @@ private func perksPreset(dissonant kind: String?) -> (preset: UpgradePreset?, mo
     return (choosePreset(asked, from: presets, cardPreset: inUse[0].text, kind: .usual).preset, true)
 }
 
+/// The upgrade preset asked for, by which the perks go: what the apps chose last (`keepPresetAsked`), also in a run
+/// that buys nothing, else --upgrades', else the card preset's own. (Until 2026-12-27 it was --upgrades' alone,
+/// which a run started with buying off does not have: a preset named for it never reached its perks.)
+func perksAskedBy() -> String { driver.presetAsked ?? options.upgrades ?? "auto" }
+
 /// At the main menu, after the cards and before a battle is started: its perks. True when the game was
 /// taken anywhere, so that the main menu is looked at again. As with the cards, a battle is started
 /// whatever comes of it.
@@ -479,21 +504,46 @@ func preparePerks(dissonant kind: String?) -> Bool {
     let (preset, moved) = perksPreset(dissonant: kind)
     guard let preset = preset, preset.perks != nil else { return moved }
     let result = setPerks(of: preset)
-    perksRefused.withLock { $0 = result?.done == true ? nil : preset.name }
+    perksRefused.withLock { $0 = result?.done == true ? nil : ($0 ?? PerksRefusal(preset: preset.name)).failed(preset.name) }
     return true
 }
 
-/// The preset whose perks could not all be set at the last try: a battle that would be started by RETRY
-/// is not taken by the main menu again and again for them.
-private let perksRefused = Mutex<String?>(nil)
+/// A preset whose perks could not all be set: a battle that would be started by RETRY is not taken by the main
+/// menu again and again for them. The battle after a try that failed goes by RETRY; the one after that is tried
+/// again, and after three tries running that failed it is left for the rest of the run.
+///
+/// (Until 2026-12-27 one try was all: a single look of the box that went unread, and every battle to the
+/// process's end went by RETRY on whatever perks the game had.)
+struct PerksRefusal: Equatable, Sendable {
+    var preset: String
+    var failures = 0
+    /// The battle that comes next is left to RETRY.
+    var restNext = false
+    static let most = 3
+
+    func failed(_ name: String) -> PerksRefusal {
+        PerksRefusal(preset: name, failures: (name == preset ? failures : 0) + 1, restNext: true)
+    }
+
+    /// Whether the check before RETRY is passed over for a preset, this once. Asking spends the rest.
+    mutating func holdsBack(_ name: String) -> Bool {
+        guard name == preset else { return false }
+        if failures >= PerksRefusal.most { return true }
+        defer { restNext = false }
+        return restNext
+    }
+}
+
+let perksRefused = Mutex<PerksRefusal?>(nil)
 
 /// Whether RETRY would start a battle on other perks than its preset has. The export says what the game
 /// has here: it was written during the battle that has just ended, which had them as they still are.
 func perksDiffer(_ export: GameExport?, presets: [String: UpgradePreset], asked: String, catalog: PerkCatalog) -> Bool {
     guard let export = export, let now = export.perkChoices,
           let preset = choosePreset(asked, from: presets, cardPreset: export.cardPreset, kind: .usual).preset, let set = preset.perks,
-          perksRefused.withLock({ $0 }) != preset.name else { return false }
-    return !perkChanges(wanted: set, now: now, catalog: catalog).none
+          !perkChanges(wanted: set, now: now, catalog: catalog).none else { return false }
+    // (Asked last, and only where they do differ: the asking is what lets the next battle be tried again.)
+    return !perksRefused.withLock { $0?.holdsBack(preset.name) ?? false }
 }
 
 /// The same for the battle in hand, from the files.
@@ -501,7 +551,7 @@ func perksDifferNow() -> Bool {
     // (A test's game: the player's own files are not read by one.)
     guard scriptedGame == nil, let presets = try? loadPresets(options.upgradePresets ?? upgradePresetsPath, table: loadUpgradeTable()), presets.values.contains(where: { $0.perks != nil }),
           let catalog = try? loadPerkCatalog() else { return false }
-    return perksDiffer(findGameExport().flatMap(readGameExport), presets: presets, asked: options.upgrades ?? "auto", catalog: catalog)
+    return perksDiffer(findGameExport().flatMap(readGameExport), presets: presets, asked: perksAskedBy(), catalog: catalog)
 }
 
 /// --perks-set PRESET: sets an upgrade preset's perks in the game, and ends: no battle is started.

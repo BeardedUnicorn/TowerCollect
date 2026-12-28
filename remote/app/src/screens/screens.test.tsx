@@ -202,6 +202,14 @@ test('under Upgrades the run says why its preset, and the perks that preset is p
   expect([...document.querySelectorAll('.preset-perks ol li')].map((each) => each.textContent)).toEqual(['Perk Wave Requirement -20.00%', 'x1.15 All Coin Bonuses']);
   farm.unmount();
 
+  // A preset that names more than the labs have room for says how many were set, and which wait.
+  const some = render(<RemoteContext.Provider value={remote({ agent, status: { ...doing, perksSet: { preset: 'Farm', done: true, banSlots: 3, rankSlots: 1 } }, catalog })}><RunDoes /></RemoteContext.Provider>);
+  expect(row()).toContain('1 banned, 1 of 2 ranked');
+  expect(row()).toContain('Set as far as the labs allow');
+  unfold(/^Perks/);
+  expect([...document.querySelectorAll('.preset-perks li.waits')].map((each) => each.textContent)).toEqual(['x1.15 All Coin Bonuses waits for a level of the Auto Pick Ranking lab']);
+  some.unmount();
+
   // What could not all be set is said with its reason.
   const failed = render(<RemoteContext.Provider value={remote({ agent, status: { ...doing, perksSet: { preset: 'Farm', done: false, why: 'the Auto Pick tab did not open' } }, catalog })}><RunDoes /></RemoteContext.Provider>);
   expect(row()).toContain('Not all set: the Auto Pick tab did not open');

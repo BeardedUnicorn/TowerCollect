@@ -25,7 +25,14 @@ export function RunDoes() {
   const perks = inUse ? data.catalog?.upgradePresetPerks?.find((each) => each.preset === inUse) : undefined;
   const ban = perks?.ban ?? [], rank = perks?.rank ?? [];
   const set = status.perksSet && status.perksSet.preset === inUse ? status.perksSet : null;
-  const counts = [ban.length > 0 ? `${ban.length} banned` : null, rank.length > 0 ? `${rank.length} ranked` : null].filter(Boolean).join(', ');
+  // How many of each the game has room for, where the tool counted them in the PERKS box (since 2026-12-27): a preset
+  // may name more than the labs allow yet, and those wait. (Until then "4 banned, 11 ranked" was said, and "Set as
+  // the preset has them", of a preset three of whose bans and seven of whose ranks had been set.)
+  const fits = (names: string[], slots: number | null | undefined) => (slots != null && slots < names.length ? slots : names.length);
+  const banned = fits(ban, set?.banSlots), ranked = fits(rank, set?.rankSlots);
+  const count = (fit: number, all: number, word: string) => (all === 0 ? null : fit < all ? `${fit} of ${all} ${word}` : `${all} ${word}`);
+  const counts = [count(banned, ban.length, 'banned'), count(ranked, rank.length, 'ranked')].filter(Boolean).join(', ');
+  const waits = banned < ban.length || ranked < rank.length;
   return (
     <>
       <Fold label="Upgrades" hint={why ? why[0].toUpperCase() + why.slice(1) : undefined} value={says && status.buying === false ? 'buying is off' : status.upgradePreset ?? 'auto'}>
@@ -43,18 +50,18 @@ export function RunDoes() {
       </Fold>
       {why !== undefined && inUse && (
         <Fold label="Perks" value={perks ? counts : 'as the game has them'}
-          hint={!perks ? `${inUse} names no perks` : set ? (set.done ? 'Set as the preset has them' : `Not all set: ${set.why ?? 'they could not be set'}`) : 'Not set by the tool in this run'}>
+          hint={!perks ? `${inUse} names no perks` : set ? (set.done ? (waits ? 'Set as far as the labs allow' : 'Set as the preset has them') : `Not all set: ${set.why ?? 'they could not be set'}`) : 'Not set by the tool in this run'}>
           {!perks && <p className="note">An upgrade preset may say which perks are never offered and the order Auto Pick takes them in. This one does not, so the game's are left as they are.</p>}
           {ban.length > 0 && (
             <div className="preset-perks">
               <b>Never offered</b>
-              <ul>{ban.map((name) => <li key={name}>{name}</li>)}</ul>
+              <ul>{ban.map((name, at) => <li key={name} className={at < banned ? undefined : 'waits'}>{name}{at < banned ? null : <em> waits for a level of the Ban Perks lab</em>}</li>)}</ul>
             </div>
           )}
           {rank.length > 0 && (
             <div className="preset-perks">
               <b>Auto Pick takes, in order</b>
-              <ol>{rank.map((name) => <li key={name}>{name}</li>)}</ol>
+              <ol>{rank.map((name, at) => <li key={name} className={at < ranked ? undefined : 'waits'}>{name}{at < ranked ? null : <em> waits for a level of the Auto Pick Ranking lab</em>}</li>)}</ol>
             </div>
           )}
         </Fold>

@@ -1185,7 +1185,8 @@ func restartBattle() -> Bool {
     let presets = presetsForNextBattle(tournamentHeld: held)
     // The kind of the battle asked for, now that it is the one that comes. (Not into a tournament just entered:
     // it has none, and what was asked for before it was let go as it was asked.)
-    if !left, driver.nextTier != nil { takeKindNext() }
+    // (And its upgrade preset, before the perks are held against it.)
+    if !left, driver.nextTier != nil { takeKindNext(); takePresetNext() }
     if !left, atMenu || dissonantMade || driver.nextTier != nil || presets || options.dissonant != nil || cardsSwapped() != nil || perksDifferNow() {
         // Asked for from the phone: another tier, another card preset or Workshop preset, and all are
         // the main menu's. HOME, the cards, and the BATTLE button is `pauseAtOnce`'s to click (with the
