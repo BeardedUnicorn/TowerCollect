@@ -18,8 +18,10 @@ test('stopping a capture stops the tool ./capture runs, as Ctrl-C in its termina
   try {
     const machine = realMachine({ repo: folder, support: folder, socketFile: `${folder}/s.sock`, game: 'None' });
     const capture = machine.startCapture(['--plain']);
-    await pause(500);
     const running = () => execFileSync('/bin/ps', ['-axo', 'command'], { encoding: 'utf8' }).split('\n').filter((line) => line.includes(folder)).length;
+    // (Waited for, up to five seconds: half a second flat was not enough on a Mac busy with a capture and a build,
+    // twice on 2026-12-27.)
+    for (let waited = 0; waited < 5000 && running() < 2; waited += 100) await pause(100);
     assert.ok(running() >= 2, 'the script and its tool are running');
     capture.stop();
     const how = await capture.ended;
