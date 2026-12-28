@@ -749,6 +749,27 @@ private func export(wave: Int = 334, at: Date = Date(timeIntervalSince1970: 1_00
         #expect(state.kind == .dissonant(.attack) && state.preset?.name == "Dissonant Attack")
     }
 
+    // The game writes its export every five minutes. One that was not taken at its first reading was let go until
+    // the next: an export a wave or two ahead of where the driver was did not look like this battle's yet.
+    @Test func anExportNotTakenAtFirstIsReadAgainAFewTimes() throws {
+        let (state, write) = try dissonantState("auto")
+        state.newBattle(at: at.addingTimeInterval(200))
+        try write(usual.merging(["CurrentWave": 40]) { $1 }, at.addingTimeInterval(300))
+        // The driver is at wave 20: the export is far ahead, and is not taken.
+        let now = at.addingTimeInterval(301)
+        #expect(!state.refresh(tier: 7, wave: 20, now: now))
+        // Not again at once, and then again: by when the driver has come to its wave.
+        #expect(!state.refresh(tier: 7, wave: 40, now: now.addingTimeInterval(5)))
+        #expect(state.refresh(tier: 7, wave: 40, now: now.addingTimeInterval(16)))
+        // Taken, it is not read again.
+        #expect(!state.refresh(tier: 7, wave: 41, now: now.addingTimeInterval(60)))
+        // One that is never this battle's is given up after a few readings.
+        try write(usual.merging(["CurrentTier": 9]) { $1 }, at.addingTimeInterval(400))
+        var taken = 0
+        for step in 0..<10 where state.refresh(tier: 7, wave: 41, now: at.addingTimeInterval(401 + Double(step) * 20)) { taken += 1 }
+        #expect(taken == 0 && state.exportNotTaken?.tries == UpgradeState.mostExportTries)
+    }
+
     @Test func aDisabledTabSaysTheKindOnlyWhileNothingElseHas() throws {
         let (state, _) = try dissonantState("auto")
         state.newBattle(at: at)

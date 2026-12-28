@@ -259,6 +259,10 @@ final class UpgradeState: @unchecked Sendable {
     var exportPath: String?
     /// When the export was last read.
     var exportReadAt: Date? = nil
+    /// The export read and not taken (not read through, or not this battle's by its wave): which one, how often
+    /// it has been tried, and when it is read again (`refresh`).
+    var exportNotTaken: (written: Date, tries: Int, notBefore: Date)? = nil
+    static let mostExportTries = 4
     var levels: RunLevels
     var battleBegan: Date? = nil
     /// Cards not found on their tab this battle: a stat not unlocked shows none.
@@ -444,15 +448,26 @@ final class UpgradeState: @unchecked Sendable {
 
     /// Reads the export when it has been written since it was last read, and takes its levels if
     /// it is of this battle. True when it did.
-    func refresh(tier: Int?, wave: Int?) -> Bool {
+    ///
+    /// An export that was not taken is read again, a few times: one caught half written cannot be read, and one a
+    /// wave or two ahead of where the driver is does not look like this battle's yet. (Marked as read at its first
+    /// reading until 2026-12-27, either was let go until the game wrote its next, five minutes on. Seen in the code.)
+    func refresh(tier: Int?, wave: Int?, now: Date = Date()) -> Bool {
         if exportPath == nil { exportPath = findGameExport() }
-        guard let path = exportPath, let at = modifiedAt(path), at != exportReadAt else { return false }
+        guard let path = exportPath, let at = modifiedAt(path) else { return false }
+        if at == exportReadAt {
+            guard let again = exportNotTaken, again.written == at, again.tries < UpgradeState.mostExportTries, now >= again.notBefore else { return false }
+        }
         exportReadAt = at
-        guard let export = readExportNow(path) else { return false }
+        func notTaken(after seconds: Double) {
+            exportNotTaken = (at, (exportNotTaken?.written == at ? exportNotTaken!.tries : 0) + 1, now.addingTimeInterval(seconds))
+        }
+        guard let export = readExportNow(path) else { notTaken(after: 1); return false }
         let belongs = exportBelongs(export, battleBegan: battleBegan, tier: tier, wave: wave)
         if belongs, let said = export.battleKind { kind = said }
         choose(from: export)
-        guard belongs else { return false }
+        guard belongs else { notTaken(after: 15); return false }
+        exportNotTaken = nil
         levels.adopt(export, table: table)
         keepExport(export)
         // The stats the cards showed since the last line, before levels move on.
@@ -732,6 +747,8 @@ func searchCard(_ info: UpgradeInfo, table: UpgradeTable) -> CardSearch {
     if let byMap = cardByMap(info, table: table, now: &now) { return found(byMap) }
     var down = true
     var ends: Set<Bool> = []
+    // Looks running that showed the same cards after a drag.
+    var stoodStill = 0
     var lastJump: Bool? = nil, jumpsTurned = false
     for _ in 0..<16 where !stopRequested {
         let shown = now.panel.cards.compactMap { card in cardUpgrade(card, tab: info.key.tab, table: table).map { (card, $0) } }
@@ -758,7 +775,16 @@ func searchCard(_ info: UpgradeInfo, table: UpgradeTable) -> CardSearch {
         }
         guard let again = panelLook() else { return .unread }
         now = again
-        if now.panel.cards.map(\.name) == before { ends.insert(down) }
+        // The list's end that way, or a drag the game did not take: told apart by one more drag, as the perks' list
+        // is (`findPerk`). (One look that had not changed was the end until 2026-12-27: with the way to the card
+        // certain it was then "not on this tab", and a stat not found before in the battle was not looked for again
+        // in it. Seen in the code; a drag the game drops is seen often enough elsewhere.)
+        if now.panel.cards.map(\.name) == before {
+            stoodStill += 1
+            if stoodStill >= 2 { ends.insert(down); stoodStill = 0 }
+        } else {
+            stoodStill = 0
+        }
     }
     return .unread
 }
