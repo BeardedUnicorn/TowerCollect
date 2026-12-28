@@ -106,7 +106,9 @@ shown to be one's own, by the link in an email, before it is let in.
   add; for Utility on the tier farmed, also in how many days the coins make up for the farm's battle given up. With **End
   it now** it says what the battle in hand is earning an hour: a farm earns most in its last waves.
   Since 2026-12-24: in one column (the phone, a narrow window on the Mac) the screen reads what to start, the presets, the
-  queue, with the button at the foot over all of it. With no capture the choice is worded "If the game is in a battle"
+  queue, with the button at the foot over all of it. Since 2026-12-28 the kinds are side by side on the phone too, what becomes of the
+  current battle is in sight on the first screen and said once, and the line over the button is one line: it leaves out upgrades bought by the
+  cards, which is the usual thing. With no capture the choice is worded "If the game is in a battle"
   (**Record it first** or **End it now**), and with one it says what the buttons then do. A tier past the highest the
   game's export has unlocked is said before it is asked for (`topTier`, by `account.ts` from each tier's best wave and
   TheTowerSDK's rule; where there is no export, a tier never recorded): it is said and not refused, for the export may

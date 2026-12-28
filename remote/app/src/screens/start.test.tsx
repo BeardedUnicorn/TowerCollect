@@ -274,14 +274,15 @@ test('the tiers played are a press each, the highest first, tournaments left out
 
 test('what is done with a battle the game may be in is said as a case with no capture, and of the battle with one', () => {
   const idle = show({ agent: agentWith(null) });
-  expect(screen.getByText(/^If the game is in a battle: it is recorded, and a battle starts when it ends/)).toBeTruthy();
+  expect(screen.getByText('If the game is in a battle')).toBeTruthy();
+  expect(screen.getByText('It is recorded, and a battle starts when it ends.')).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Record it first' })).toBeTruthy();
   idle.unmount();
   show({ agent: agentWith({ queue: null }, { capture: 'running' }), status });
-  expect(screen.getByText(/^The current battle: it is recorded/)).toBeTruthy();
-  expect(screen.getByText(/It goes in the queue: nothing is ended/)).toBeTruthy();
+  expect(screen.getByText('The current battle')).toBeTruthy();
+  expect(screen.getByText('It goes on to its end, and this one waits in the queue.')).toBeTruthy();
   press('End it now');
-  expect(screen.getByText(/The button below ends the battle being recorded/)).toBeTruthy();
+  expect(screen.getByText('It is ended first, as if the tower had fallen, and a battle starts at once.')).toBeTruthy();
 });
 
 test('a tier past the highest the export has unlocked is said before it is asked for, and one never recorded where it says nothing', () => {

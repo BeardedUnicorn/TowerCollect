@@ -69,21 +69,6 @@ export function Switch({ on, onChange, label, disabled }: { on: boolean; onChang
   );
 }
 
-/// One of a few, a line to each with a word on it: where there is no room for them side by side.
-export function Listed<T extends string>({ value, options, onChange, label }: {
-  value: T; options: Array<{ id: T; label: string; hint: string }>; onChange: (id: T) => void; label: string;
-}) {
-  return (
-    <div className="listed choices" role="group" aria-label={label}>
-      {options.map((each) => (
-        <button key={each.id} type="button" className={value === each.id ? 'chosen' : ''} aria-label={each.label} aria-pressed={value === each.id} onClick={() => onChange(each.id)}>
-          <i /><span>{each.label}<small>{each.hint}</small></span>
-        </button>
-      ))}
-    </div>
-  );
-}
-
 /// One of a few, side by side.
 export function Segmented<T extends string>({ value, options, onChange, label }: {
   value: T; options: Array<{ id: T; label: string }>; onChange: (id: T) => void; label: string;

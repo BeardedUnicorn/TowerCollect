@@ -19,6 +19,9 @@ written) stays in `files.md`, beside the file.
 - **[remote.md](remote.md), "What the app does"** (History, Graphs)**.** Until 2026-12-28 a run opened in Graphs from the phone's History was come
   back from to a list folded and at its top, and Back left the app. The run of the graphs was stepped to, one earlier or later at a time,
   with nothing said of which was next.
+- **[remote.md](remote.md), "What the app does"** (Start)**.** Until 2026-12-28 the kinds of start were three rows on the phone, each with a word on
+  it, and what becomes of the current battle was under the button on the first screen, there and in a small window on the Mac. It was said over the
+  choice and again under it. The line over the button took two lines on the phone.
 - **[remote.md](remote.md), "The Mac app"** (the header)**.** Until 2026-12-28 the dashboard's header left out coins, coins an hour, cells and gems of
   any battle that was not the capture's own, and the arrows to another battle looked as if there was one at either end.
 - **[remote.md](remote.md), "Start"** (the queue)**.** Until 2026-12-28 the queue's first battle was handed to the tool in the place of

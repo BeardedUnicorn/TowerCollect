@@ -10,7 +10,7 @@ import { DissonantWorth } from '../account';
 import { planId, plansOf } from '../plans';
 import { stillWaiting, useRemote } from '../remote';
 import { restartQueued, situation, unreachable } from '../standing';
-import { ConfirmButton, Fold, HexBadge, Listed, Notice, Pill, Segmented, Setting, Stepper, Switch } from '../ui';
+import { ConfirmButton, Fold, HexBadge, Notice, Pill, Segmented, Setting, Stepper, Switch } from '../ui';
 import { Presets, presetsInUse, type Wanted } from './Presets';
 import { Queue } from './Queue';
 import { Setups } from './Setups';
@@ -28,10 +28,10 @@ const tabs: Array<{ id: DissonantChoice; label: string; boost?: string }> = [
 /// game is already in, recorded as it stands, is asked for by a button of its own: it starts nothing. (Until
 /// 2026-12-21 it was a fourth kind, "In hand".)
 type Kind = SetupStart['kind'];
-const kinds: Array<{ id: Kind; label: string; hint: string }> = [
-  { id: 'battle', label: 'Battle', hint: 'A usual battle on a tier' },
-  { id: 'dissonant', label: 'Dissonant', hint: 'One upgrade tab disabled, for a boost' },
-  { id: 'tournament', label: 'Tournament', hint: 'Entered with a ticket, then back to the farm' },
+const kinds: Array<{ id: Kind; label: string }> = [
+  { id: 'battle', label: 'Battle' },
+  { id: 'dissonant', label: 'Dissonant' },
+  { id: 'tournament', label: 'Tournament' },
 ];
 const kindsKey = 'towercollect.startKind';
 /// Start is opened next on this kind, as if it had been picked there.
@@ -140,8 +140,7 @@ export function TournamentCard({ standing, leagues, now }: { standing: Tournamen
 
 export function Start({ onStarted, roomy = false, expect }: {
   onStarted?: () => void;
-  /// Where there is room (the Mac's window): the kinds are side by side, and what the button starts is said
-  /// above it in full.
+  /// Where there is room (the Mac's window): the card has its name over it.
   roomy?: boolean;
   /// What to expect of the tier chosen, where the screen has the history to say it from.
   /// It is of the kind chosen: a battle, a Dissonant run (and the tab it goes without), a tournament.
@@ -320,15 +319,16 @@ export function Start({ onStarted, roomy = false, expect }: {
       : kind === 'tournament' && catalog?.tournamentEntry !== true ? 'The tool on the Mac has not said that it can enter a tournament. Start the agent again: it builds the tool as it starts. A tournament started in the game is recorded meanwhile, with its league, heat and rank.'
       : null);
 
-  // What the button starts, and with what, in one line.
+  // What the button starts, and with what, in one line: what is cut off where there is no room for all of it comes last.
+  // (Upgrades bought by the cards are the usual thing, and are not said.)
   const cardsIn = own?.cards?.in ?? named.cards;
   const summary = [
     kind === 'tournament' ? 'The tournament' : `${kind === 'dissonant' ? 'Dissonant ' : ''}Tier ${tier}`,
     byKind ? 'cards for the tab' : cardsIn ? `${cardsIn} cards` : null,
-    readWithout().includes('upgrades') ? 'no upgrades bought' : byKind ? 'upgrades for the tab' : upgrades === 'auto' ? 'upgrades by the cards' : `${upgrades} upgrades`,
-    named.workshop && named.workshop !== inUse.workshop ? `${named.workshop} Workshop` : null,
     speedText(speed),
     queueing ? null : restarts ? 'auto-restart' : 'one battle',
+    readWithout().includes('upgrades') ? 'no upgrades bought' : byKind ? 'upgrades for the tab' : upgrades === 'auto' ? null : `${upgrades} upgrades`,
+    named.workshop && named.workshop !== inUse.workshop ? `${named.workshop} Workshop` : null,
     everyWave ? 'every wave filmed' : null,
   ].filter(Boolean);
 
@@ -400,7 +400,9 @@ export function Start({ onStarted, roomy = false, expect }: {
       <div className="start-main">
       <section className="card">
         {roomy && <h3>What to start</h3>}
-        {roomy ? <Segmented label="what to start" value={kind} options={kinds} onChange={setKind} /> : <Listed label="what to start" value={kind} options={kinds} onChange={setKind} />}
+        {/* (Side by side on the phone too since 2026-12-28: three rows of them took a third of its first screen, and what
+            becomes of the battle in hand was under the button at the foot.) */}
+        <Segmented label="what to start" value={kind} options={kinds} onChange={setKind} />
         {kind === 'tournament' && (
           <>
             <TournamentCard standing={catalog?.tournament} leagues={catalog?.account?.leagues} now={clock} />
@@ -448,10 +450,12 @@ export function Start({ onStarted, roomy = false, expect }: {
         {!edited && <div className="stacked">
           {/* With no capture nobody knows whether the game is in a battle: it is said as a case, and what is then done
               with it. With one, what the buttons below do by this choice (since 2026-12-24; until then both read "With
-              a battle in hand", and nothing said why the buttons had changed). */}
-          <p className="label lead">{inHand ? 'The current battle' : 'If the game is in a battle'}: {when === 'next' ? `it is recorded, and ${what} starts when it ends` : 'it is ended first, as if the tower had fallen'}</p>
+              a battle in hand", and nothing said why the buttons had changed). Said once, under the choice, since
+              2026-12-28: it was over it and under it. */}
+          <p className="label lead">{inHand ? 'The current battle' : 'If the game is in a battle'}</p>
           <Segmented label="with a battle in hand" value={when} options={[{ id: 'next', label: inHand ? 'After it ends' : 'Record it first' }, { id: 'now', label: 'End it now' }]} onChange={setWhen} />
-          {inHand && plans.known && <p className="note under">{when === 'next' ? 'It goes in the queue: nothing is ended, and the battle being recorded is left as it is.' : 'The button below ends the battle being recorded, and starts this one at once.'}</p>}
+          <p className="note under">{when === 'now' ? `It is ended first, as if the tower had fallen, and ${what} starts at once.`
+            : inHand && plans.known ? 'It goes on to its end, and this one waits in the queue.' : `It is recorded, and ${what} starts when it ends.`}</p>
           {earning != null && <p className="note under">The battle in hand is earning {figure(earning)} an hour. A farm earns most in its last waves, and the next one begins from the first.</p>}
         </div>}
         <div className="rows">
@@ -474,7 +478,7 @@ export function Start({ onStarted, roomy = false, expect }: {
         {data.agent?.power?.onBattery && (
           <p className="note">The Mac is on battery{data.agent.power.charge != null ? ` at ${data.agent.power.charge}%` : ''}. With its lid closed it sleeps, and the farm stands still.</p>
         )}
-        <p className="start-summary" aria-label="what the button starts">{summary.map((part) => <span key={part}>{part}</span>)}</p>
+        <p className="start-summary" aria-label="what the button starts" title={summary.join(' · ')}>{summary.map((part) => <span key={part}>{part}</span>)}</p>
         <div className="start-buttons">
           {edited ? (
             <>

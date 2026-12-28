@@ -714,7 +714,10 @@ kbd { font: 600 12px/1 var(--mono); padding: 2px 5px; border: 1px solid var(--li
   .mac-view-menu { display: block; }
   .mac-earned { padding-left: var(--s-4); }
   .mac-history-panes { grid-template-columns: 300px minmax(0, 1fr); }
-  .mac-start > .screen { display: flex; flex-direction: column; align-items: stretch; max-width: 640px; }
+  /* (The name of the screen and its button stand over the column, not at the window's edge.) */
+  .page.mac-start { --page: 640px; }
+  .mac-start > .screen { display: flex; flex-direction: column; align-items: stretch; }
+  .mac-start .start-main > .card > h3 { display: none; }
   .mac-start .start-main, .mac-start .start-side { display: contents; }
   .mac-start .start-side > .queue { order: 0; }
   .mac-find { width: 120px; }

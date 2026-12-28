@@ -391,7 +391,8 @@ test('Start says what its button starts and what each preset stands at, and take
   const summary = () => screen.getByLabelText('what the button starts').textContent;
   expect(summary()).toContain('Tier 7');
   expect(summary()).toContain('Farm cards');
-  expect(summary()).toContain('upgrades by the cards');
+  // (Upgrades bought by the cards are the usual thing: only another preset is said.)
+  expect(summary()).not.toContain('upgrades');
   expect(screen.getByText('expect 7')).toBeTruthy();
   // The arrows a tier up and down; a number typed is the tier.
   const tier = screen.getByRole('group', { name: 'tier' });
