@@ -45,6 +45,12 @@ written) stays in `files.md`, beside the file.
   in the wave Second Wind was seen on the bar, the next film was fifty waves on, and Nuke's watch, which goes by the film's
   count of Second Wind, did not start.
 
+- **[driving.md](driving.md), "Buying upgrades"** (free upgrades, the card preset)**.** Until 2026-12-27 a stat's free levels were its
+  gain less what this start of the tool had bought: a capture begun over a battle in hand, or started again by `./capture`, took
+  every level bought before it for free, and passed rungs over as left to free upgrades for the rest of the battle. After the tool
+  had switched the card preset, or gone back to the farm's after a Dissonant run, the battle was bought for by what the export
+  written before the switch said was in use, for up to five minutes, and the apps were told that one was in use.
+
 ## 2026-12-26
 
 - **[driving.md](driving.md), "Second Wind and Demon Mode".** Until 2026-12-26 nothing pressed Missile Barrage: its green button was

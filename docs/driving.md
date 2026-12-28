@@ -371,9 +371,12 @@ rewrites it every five minutes, in a battle too, with every stat's in-run level,
 levels, the cash and the card preset in use. The tool only reads it. To those levels it adds what
 it has bought since, and on the panel it checks each card's price against them (below).
 
-**Free upgrades.** They land every wave on any upgrade not yet at its highest. The export says how
-many each stat has had this battle, so the tool knows each stat's rate: levels it is expected to
-get free within the preset's `freeHorizonWaves` are not bought.
+**Free upgrades.** They land every wave on any upgrade not yet at its highest. The export says each stat's
+level and how many free levels each tab has had this battle, and the tool knows what it bought: a stat's gain
+less that is what it had free, and so its rate, and levels it is expected to get free within the preset's
+`freeHorizonWaves` are not bought. A battle the tool took over part-way (a start over a battle in hand, or by
+`./capture` after a crash) has levels bought before it that it does not know of: there, since 2026-12-27, the
+stats of a tab are counted no more free levels between them than the game counts for the tab.
 
 **Prices.** At the x1 multiplier a card's price is one level's. It goes by the levels the stat has
 gained in this battle, free or bought, not by its level: Damage at Workshop 805 costs $10 for its

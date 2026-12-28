@@ -488,6 +488,8 @@ private func perksPreset(dissonant kind: String?) -> (preset: UpgradePreset?, mo
         print(timePrefix(stamp()) + warning("Perks: left as they are: the card preset in use could not be read, and with it which preset the battle is for"))
         return (nil, true)
     }
+    // (Seen in use just now: what the battle is bought by goes by it too, over an export from before.)
+    noteCardPreset(inUse[0].text)
     return (choosePreset(asked, from: presets, cardPreset: inUse[0].text, kind: .usual).preset, true)
 }
 

@@ -128,7 +128,7 @@ final class ExportKeeper: @unchecked Sendable {
         if !export.cardPresetNames.isEmpty {
             remoteFacts.withLock {
                 $0.cardPresets = export.cardPresetNames
-                if let preset = export.cardPreset { $0.cardPreset = preset }
+                if let preset = export.withCardsNow().cardPreset { $0.cardPreset = preset }
             }
         }
         if !export.workshopPresetNames.isEmpty {

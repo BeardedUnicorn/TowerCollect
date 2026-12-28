@@ -519,7 +519,7 @@ private func setCards(_ set: CardSet, catalog: CardCatalog) -> CardLoadout {
         // Kept as soon as it is so: a tool ended in the middle of the cards still knows the way back.
         if let inUse = inUse { keepCardsBefore(CardsBefore(from: inUse, to: set.preset)) }
     }
-    remoteFacts.withLock { $0.cardPreset = set.preset }
+    noteCardPreset(set.preset)
     return equipCards(set, catalog: catalog)
 }
 
@@ -542,7 +542,7 @@ private func goBackToCards() -> Bool {
     let outcome = tapCardPreset(before.from), said = cardSwitchSaid(outcome, before.from)
     if said.done {
         keepCardsBefore(nil)
-        remoteFacts.withLock { $0.cardPreset = before.from }
+        noteCardPreset(before.from)
         recordEvent("cardPreset", ["to": before.from, "by": "after \(before.after ?? "a Dissonant run")"])
     }
     print(timePrefix(stamp()) + paint("Cards: " + (said.message ?? before.from), said.done ? .dim : .yellow))

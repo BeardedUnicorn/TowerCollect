@@ -310,7 +310,9 @@ final class UpgradeState: @unchecked Sendable {
     /// change is said and recorded (`upgradePreset` in events.jsonl): to another preset, to
     /// none, or from one reason for none to another. The first choice is said by whoever
     /// starts the upgrades.
-    func choose(from export: GameExport?, announce: Bool = true) {
+    func choose(from written: GameExport?, announce: Bool = true) {
+        // (The card preset as it is now, where the tool set or saw it after the export was written: GameMenu.swift.)
+        let export = written?.withCardsNow()
         if let labs = export?.researchLevels, !labs.isEmpty { researchLevels = labs }
         if let enhancements = export?.utilityEnhancements, enhancements.contains(where: { $0 > 0 }) {
             sayOnce("enhancements", paint("Upgrades: the account has utility enhancements; the Cash one raises max interest, which the interest reserve does not count", .dim))

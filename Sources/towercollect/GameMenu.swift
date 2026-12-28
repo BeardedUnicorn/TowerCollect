@@ -29,6 +29,7 @@
 import ApplicationServices
 import CoreGraphics
 import Foundation
+import Synchronization
 
 /// Places with no word to aim at, as fractions of the window from its top left.
 enum MenuPlace {
@@ -329,12 +330,44 @@ func cardSwitchAtHome(_ name: String) -> (outcome: CardSwitch?, why: String?) {
     return (outcome, nil)
 }
 
+/// The card preset the tool last set, or read in use off the Cards screen, and when. The game writes its export
+/// every five minutes: until it writes one after that, what it says of the card preset is the one before.
+///
+/// The Workshop has had this since 2026-12-17 (`workshopSwitched`); the cards had nothing. A battle begun right
+/// after a switch was bought for by the old card preset's upgrade preset until the next export, up to five
+/// minutes; the farm after a Dissonant run, whose export names the run's own card preset, by none at all; and the
+/// apps were told the old preset was in use, by which the queue could pass a switch over as made already (seen in
+/// the code on 2026-12-27).
+struct CardPresetKnown: Sendable, Equatable {
+    var name: String
+    var at: Date
+}
+
+let cardPresetKnown = Mutex<CardPresetKnown?>(nil)
+
+/// The card preset in use, as the tool has just set or seen it: kept, and told to the apps.
+func noteCardPreset(_ name: String, at: Date = Date()) {
+    cardPresetKnown.withLock { $0 = CardPresetKnown(name: name, at: at) }
+    remoteFacts.withLock { $0.cardPreset = name }
+}
+
+extension GameExport {
+    /// The export with the card preset in use as it is now: its own, or, where it was written before the tool
+    /// last set or saw one, that one.
+    func withCardsNow() -> GameExport {
+        guard let known = cardPresetKnown.withLock({ $0 }), writtenAt < known.at else { return self }
+        var now = self
+        now.cardPreset = known.name
+        return now
+    }
+}
+
 /// The same for a run: the phone is told the preset in use, and the change is kept as an event.
 func switchCardPresetAtHome(_ name: String, stopping: Bool = false) -> DriverOutcome {
     let tried = cardSwitchAtHome(name)
     guard let outcome = tried.outcome else { return .failed(tried.why ?? "The Cards screen did not open") }
     if outcome == .switched || outcome == .already {
-        remoteFacts.withLock { $0.cardPreset = name }
+        noteCardPreset(name)
         // The player's choice: there is no going back to the preset before a Dissonant run's.
         keepCardsBefore(nil)
     }
