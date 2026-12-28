@@ -270,6 +270,21 @@ extension SharedStateTests {
             }
         }
 
+        /// --auto-start --tier 12 --dissonant utility over a usual battle in hand, and then a tournament asked for
+        /// from the apps: the farm to go back to after it is the usual one in hand, not the run that was queued.
+        @Test func aDissonantRunAskedForAtTheStartWaitsWithItsTierAndIsNotTheFarmInHand() {
+            putBackAfter {
+                (driver.tournament, driver.battleKind) = (TournamentWatch(), .usual)
+                (options.autoStart, options.tier, options.dissonant) = (true, 12, "utility")
+                queueAskedBattle(found: true)
+                #expect(driver.nextTier == 12 && driver.nextKind == .dissonant("utility") && options.dissonant == nil)
+                #expect(farmInHand()?.dissonant == nil)
+                // As the battle asked for comes, its kind is the main menu's.
+                takeKindNext()
+                #expect(options.dissonant == "utility" && driver.nextKind == nil)
+            }
+        }
+
         /// So it is while a battle is waited for: the tournament asked for first had its gems spent.
         @Test func waitingForABattleTheOneAskedForLastIsStartedToo() {
             for args in [RemoteArgs(tier: 9, kind: "battle"), RemoteArgs(tier: 9, dissonant: "attack", kind: "dissonant"), RemoteArgs(kind: "inHand")] {

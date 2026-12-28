@@ -751,7 +751,7 @@ func homeDuties() {
         lowerGameSpeed(to: speed)
     } else if recogniser.failure == nil, cardSwapDuty() {
         // A card swapped after Demon Mode, and the buying that goes before it (CardSwap.swift).
-    } else if home.passed == nil, !demonGuardOn, driver.extraLooks < 2, pipeline.wantsAnotherFrame(of: currentTrip) {
+    } else if home.passed == nil, !demonGuardOn, !demonDangerOn, driver.extraLooks < 2, pipeline.wantsAnotherFrame(of: currentTrip) {
         // The wave's WAVE INFO screenshot did not read completely: one more. (Not in a wave passed
         // over, whose WAVE INFO is its own.)
         driver.extraLooks += 1
@@ -763,7 +763,7 @@ func homeDuties() {
         // Perks and upgrades are found and read by the recogniser: they wait for it.
     } else if perkChoiceDue() {
         offerPerkChoice(home: true)
-    } else if perkListDue() || (heatReadDue() && !demonGuardOn) {
+    } else if (perkListDue() && !demonDangerOn) || (heatReadDue() && !demonGuardOn) {
         readPerksDuringRun(home: true)
     } else if let state = buyingUpgrades, upgradesDue(state) {
         buyDuringRun(state, why: "export", returnTo: .home)

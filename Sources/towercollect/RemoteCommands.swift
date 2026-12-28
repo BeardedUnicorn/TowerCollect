@@ -125,6 +125,15 @@ func queueAskedBattle(found: Bool) {
         print(timePrefix(stamp()) + paint("A battle is running: it is recorded, and \(kind)\(tier) is started when it ends.", .bold, .cyan))
     }
     recordEvent("startQueued", ["kind": options.dissonant == nil ? "battle" : "dissonant", "tier": driver.nextTier.map { $0 as Any } ?? NSNull(), "when": found && options.startWhen == "now" ? "now" : "next"])
+    // Its kind waits with its tier, as a start from the apps keeps it since 2026-12-24 (`driver.nextKind`):
+    // `options.dissonant` also says what the farm in hand is (`farmInHand`). Left there, a Dissonant run asked for
+    // at the start behind a usual battle, and then a tournament asked for from the apps, left a Dissonant farm to go
+    // back to after the tournament (until 2026-12-27; seen in the code). A run asked for with no tier has no tier to
+    // wait with, and is as it was.
+    if driver.nextTier != nil, let tab = options.dissonant {
+        driver.nextKind = .dissonant(tab)
+        options.dissonant = nil
+    }
 }
 
 /// The battle in hand ended for the battle asked for (--start-when now), once it is set up. A

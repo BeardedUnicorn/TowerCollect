@@ -969,6 +969,13 @@ var demonWatchOn: Bool { options.demonOnSecondWind && (driver.demon.armed || dri
 /// Mode is tapped, for the modal hides the bar and the button.
 var demonGuardOn: Bool { options.demonOnSecondWind && driver.demon.guarding }
 
+/// A tower in danger before Second Wind, out of a tournament (`DemonWatch.holdsForSecondWind`): the wave's cycle
+/// is not made (`demonDangerLetsBy`), and nor is what else at home would put the modal or a list over the bar and
+/// the button with the game running: a second look at WAVE INFO, the list of perks. (Those went on until
+/// 2026-12-27: held back for the tournament's guard alone, they could cover the bar in the seconds it was held for.
+/// Seen in the code.) What pauses the game first (a perk's choice, a visit to the upgrades) is no danger to it.
+var demonDangerOn: Bool { options.demonOnSecondWind && driver.demon.holdsForSecondWind(at: Date()) }
+
 /// Whether a wave the tile has turned to is let by for the guard. Not a lower one (a new battle), nor
 /// one further on than the sprint's tens go in a few waves unread: the modal's title is asked of those.
 func demonGuardLetsBy(tile: Int?) -> Bool {

@@ -95,6 +95,14 @@ written) stays in `files.md`, beside the file.
   STATS, read after the next battle had been told, was shown as that battle's first; a battle picked in a long run still being
   read back was let go of. A stop during a visit to the upgrades left the game paused and said nothing of it.
 
+- **[driving.md](driving.md), [files.md](files.md) and [remote.md](remote.md)** (read in the code, not seen on a run)**.** Until 2026-12-27:
+  `summary.json` joined rows and events number to number where the rows' and the driver's counts of battles had parted; the queue's
+  next battle was not handed to a tool that waited for one after `./capture` had started it again; one look of an upgrade list that
+  had not moved was its end, and a stat not found by it was not looked for again that battle; an export not taken at its first
+  reading waited for the next, five minutes on; a tower in danger before Second Wind could have the modal or the perk list put over
+  its bar; and a Dissonant run asked for with `--tier` behind a usual battle was taken for the farm in hand by a tournament asked
+  for after it.
+
 ## 2026-12-26
 
 - **[driving.md](driving.md), "Second Wind and Demon Mode".** Until 2026-12-26 nothing pressed Missile Barrage: its green button was
