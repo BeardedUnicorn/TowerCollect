@@ -33,8 +33,9 @@ test('a setup picked fills Start in and starts nothing, and its cards are set fi
   expect(summary).toContain('one battle');
   expect(screen.getByText('Set first, as the run is started')).toBeTruthy();
   press('Start Tier 9');
-  // (The Workshop is on the one it names already: it is not set again.)
-  expect(sent).toEqual([['start', { kind: 'battle', tier: 9, when: 'next', on: false, speed: 4, upgrades: 'Push', cards: 'Push' }]]);
+  // (With no capture the Workshop it names is set too, though the last export read said it is in use: the game may
+  // have been put on another by hand since, and the tool taps nothing where it is not.)
+  expect(sent).toEqual([['start', { kind: 'battle', tier: 9, when: 'next', on: false, speed: 4, upgrades: 'Push', cards: 'Push', workshop: 'Farm' }]]);
 });
 
 test('a setup saved with every switch on turns this device\'s switches on again', () => {

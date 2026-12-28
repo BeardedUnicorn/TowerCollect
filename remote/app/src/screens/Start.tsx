@@ -259,7 +259,16 @@ export function Start({ onStarted, roomy = false, expect }: {
   // What has to be set in the game first: what is not what the next battle would have (the tool may hold another
   // preset for it, which a battle of the queue has asked for, and goes back to the farm's cards after a Dissonant run).
   const coming: Wanted = { cards: running?.cardPresetNext ?? inUse.cards, workshop: running?.workshopPresetNext ?? inUse.workshop };
-  const firstSet: Wanted = { ...(named.cards && (special || named.cards !== coming.cards) ? { cards: named.cards } : {}), ...(named.workshop && named.workshop !== coming.workshop ? { workshop: named.workshop } : {}) };
+  // With no capture, what is "in use" is the agent's last reading of the game's export, which the game writes every
+  // five minutes and the agent reads as often: a preset switched in the game by hand since is not in it. So what the
+  // player or a setup named is always set first there, and the tool taps nothing where it is in use already. (Left
+  // out as "in use" until 2026-12-27: with the game put on Push by hand, a setup of Farming cards started within
+  // minutes was played on Push. A capture says what is in use itself, and is believed.)
+  const sure = now.attached;
+  const firstSet: Wanted = {
+    ...(named.cards && (special || named.cards !== coming.cards || (!sure && wanted.cards !== undefined)) ? { cards: named.cards } : {}),
+    ...(named.workshop && (named.workshop !== coming.workshop || (!sure && wanted.workshop !== undefined)) ? { workshop: named.workshop } : {}),
+  };
   const byPresets = (): CommandArgs => {
     // (A capture in hand has its switches told apart, `switchesFirst`, and is told of "auto" too: it may be on another.)
     const without = now.attached ? [] : readWithout();
