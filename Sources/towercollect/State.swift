@@ -142,6 +142,8 @@ final class Recording: @unchecked Sendable {
     /// The wave being watched, whether a complete reading of it is written, and the best incomplete
     /// reading of it so far, held back in case a later look reads it completely.
     var watchedWave: (tier: Int, wave: Int)? = nil
+    /// The battle that wave was of, as the driver counts them (`RowContext.battle`).
+    var watchedBattle: Int? = nil
     var watchedWaveWritten: Bool = false
     var heldIncomplete: Row? = nil
     /// Rows whose reading is settled, oldest first, waiting for their STATS reading.
@@ -569,6 +571,7 @@ var previousUnkept: (path: String, image: CGImage?)? { get { recording.previousU
 var count: Int { get { recording.count } set { recording.count = newValue } }
 var missing: Int { get { recording.missing } set { recording.missing = newValue } }
 var watchedWave: (tier: Int, wave: Int)? { get { recording.watchedWave } set { recording.watchedWave = newValue } }
+var watchedBattle: Int? { get { recording.watchedBattle } set { recording.watchedBattle = newValue } }
 var watchedWaveWritten: Bool { get { recording.watchedWaveWritten } set { recording.watchedWaveWritten = newValue } }
 var heldIncomplete: Row? { get { recording.heldIncomplete } set { recording.heldIncomplete = newValue } }
 var waitingRows: [Row] { get { recording.waitingRows } set { recording.waitingRows = newValue } }

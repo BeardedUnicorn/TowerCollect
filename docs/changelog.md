@@ -51,6 +51,11 @@ written) stays in `files.md`, beside the file.
   had switched the card preset, or gone back to the farm's after a Dissonant run, the battle was bought for by what the export
   written before the switch said was in use, for up to five minutes, and the apps were told that one was in use.
 
+- **[files.md](files.md)** (`readings.jsonl`, `stats.csv`)**.** Until 2026-12-27 the first row of a battle was dropped, and its
+  picture deleted, where the last row written was of the same tier and wave (a battle that ended at wave 1, and the next one's
+  wave 1). After a battle the rows counted with no wave lower (begun after an end that was seen), `stats.csv`'s `battle` stayed
+  one behind to the run's end; its first line or two of that battle still may.
+
 ## 2026-12-26
 
 - **[driving.md](driving.md), "Second Wind and Demon Mode".** Until 2026-12-26 nothing pressed Missile Barrage: its green button was

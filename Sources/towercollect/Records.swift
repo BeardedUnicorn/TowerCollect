@@ -257,7 +257,13 @@ func record(_ reading: Reading, capturedAt: String, path: String, stats taken: S
 func rowBattle(_ reading: Reading, context: RowContext = RowContext()) -> Int? {
     guard reading.panelOpen, let wave = reading.panelWave else { return nil }
     let counted = context.begunAfterEnd && (lastRowContext?.context.battle).map { last in context.battle.map { $0 > last } ?? false } ?? false
-    if let last = lastRowWave, wave < last || counted { battlesWritten += 1 }
+    if let last = lastRowWave, wave < last || counted {
+        battlesWritten += 1
+        // stats.csv counts its battles by a lower wave alone (`tripFinished`). A battle counted here with no wave
+        // lower is one it cannot see: it is told, and its lines from here on say the battle the rows say. (Until
+        // 2026-12-27 they stayed one behind to the run's end, and `--repair` put them right afterwards.)
+        if wave >= last { statsBattle = max(statsBattle, battlesWritten) }
+    }
     lastRowWave = wave
     rowsWritten += 1
     return battlesWritten
@@ -357,11 +363,17 @@ func recordOncePerWave(_ reading: Reading, capturedAt: String, path: String, tri
     if options.stats, (waveRecord(reading).chances["Boss"] ?? 0) > 0 { bossSightings.withLock { $0.append(wave) } }
     // And what one hit of the wave's Basic enemies is, for a tower that one would end.
     if options.stats, let attack = waveRecord(reading).attack.flatMap(panelAmount) { attackSightings.withLock { $0.append(AttackSighting(wave: wave, attack: attack)) } }
-    if watchedWave == nil || watchedWave!.tier != tier || watchedWave!.wave != wave {
+    // Another wave, or the same tier and wave of another battle: a battle that ended at wave 1 is followed by
+    // one whose first row is wave 1 too. (By the tier and the wave alone until 2026-12-27, that row was a second
+    // look at a wave already written: it was dropped and its picture deleted. Seen in the code; no run kept
+    // shows it.)
+    let otherBattle = context.battle != nil && watchedBattle != nil && context.battle != watchedBattle
+    if watchedWave == nil || watchedWave!.tier != tier || watchedWave!.wave != wave || otherBattle {
         flushHeld()
         watchedWave = (tier, wave)
         watchedWaveWritten = false
     }
+    if let battle = context.battle { watchedBattle = battle }
     let row = Row(reading: reading, capturedAt: capturedAt, path: path, trip: trip, image: image, readerSeconds: readerSeconds, skippedBefore: skippedBefore, unseenBefore: unseenBefore, context: context)
     if watchedWaveWritten {
         try? FileManager.default.removeItem(atPath: path)
