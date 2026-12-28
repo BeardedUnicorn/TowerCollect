@@ -26,6 +26,14 @@ written) stays in `files.md`, beside the file.
 - **[remote.md](remote.md), "The Mac app"** (Best wave, vs usual)**.** Until 2026-12-27 a run was all of its last battle's tier and
   kind: a queue of Tier 1 and then Tier 9 gave Tier 9 the best wave of Tier 1.
 
+- **[driving.md](driving.md), "The speed"** (the speed perk)**.** Until 2026-12-27 a battle with "Increase Max Game Speed" was set
+  to x6.0, "the fastest it then goes by halves": the part of the perk over x1.00 was taken for out of reach. Asked for x6.5 from the
+  Mac app on 2026-12-27, the game stood at x6.1. At x6.1 each way back from a pause was two bursts of clicks (eleven, then one a
+  second later), x6.1 counting as a fifth of a step. A speed asked for was rounded to a half by the agent and the tool, the apps'
+  steppers went by halves to x10 (from x6.1, one press gave x5.5 or x6.5), and Start took the speed of the run in hand, or of the
+  last one after it had ended, for its own: x6.0 after the perk, x1.0 while Demon Mode was waited for. A `--keep-speed` run started
+  again during that wait kept x1.0 for the rest of the battle and for every battle after it.
+
 ## 2026-12-26
 
 - **[driving.md](driving.md), "Second Wind and Demon Mode".** Until 2026-12-26 nothing pressed Missile Barrage: its green button was
@@ -392,6 +400,12 @@ written) stays in `files.md`, beside the file.
   $4K left.
 
 ## 2026-12-05
+
+- **[driving.md](driving.md), "A battle lost behind the modal".** Until 2026-12-05 the tool stayed on the modal, and when the
+  title had shown one wave for three waves' worth of time (21 seconds at x5; never less than 20) it closed the modal and looked.
+  If the battle had ended it stopped, or restarted with `--auto-restart`, and kept the screenshot that showed the modal as
+  `ended-under-modal-<time>.png`; if it was still on it opened the modal again and waited twice as long before the next such
+  look, up to five minutes. (The page said so until 2026-12-27.)
 
 - **[driving.md](driving.md), "Gems".** Until 2026-12-05 the tool stayed on STATS: it closed the
   modal to look only when a gem was due by the game's ten-minute rule, looked again after one

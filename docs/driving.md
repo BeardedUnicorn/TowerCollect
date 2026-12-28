@@ -46,14 +46,19 @@ A speed the game does not offer (x6.0 without the perk) is asked for once a batt
 goes back to the most it offered (since 2026-12-16), in a tournament, or elsewhere until the list of
 perks has the speed perk. With `--no-perk-list` it is asked for each time, as before.
 
-Once the list of perks has "Increase Max Game Speed", the game is set from x5.0 to x6.0, the
-fastest it then goes by halves (from x4.5 or less, if it had been slowed as above), and each pause
-of the tool's puts it back to that. The next battle starts at `--speed`. `gameSpeedRaised` in
+Once the list of perks has "Increase Max Game Speed", the game is set from x5.0 to the fastest it then goes
+(from x4.5 or less, if it had been slowed as above), and each pause of the tool's puts it back to that. The perk
+adds x1.00 and a part more by the Standard Perks Bonus lab, and the control gives that part as one last click
+over x6.0: x6.1 with the lab at x1.14. Since 2026-12-27 the tool goes to x6.0 and then presses "+" for as long
+as the figure rises, and tells the apps the top it found (`gameSpeedTop` in the status), which their steppers end
+at. The next battle starts at `--speed`. `gameSpeedRaised` in
 `events.jsonl` says when. A run asked to go slower than x5.0 (by `--speed`, or from the phone), or
 started with `--no-perk-list`, is left at its speed. A run started with `--keep-speed` (start
 monitoring, and each time `./capture` starts it again) is raised from any speed it found: that may
 be the tool's own, a step the governor took before a relaunch or the x5.0 a set-up left, and a
-battle found at x6.0 goes on there. A speed asked from the phone since holds it, as `--speed` does.
+battle found at x6.0 goes on there. A battle found at the x1 the run before had slowed it to for Demon Mode's
+watch goes on at the speed it was slowed from, once the watch is over (since 2026-12-27: the folder carried on
+says so, `demonModeSpeed`). A speed asked from the phone since holds it, as `--speed` does.
 The speed is the one shown before the first pause, also when the modal or a pop-up was over the
 control: a capture stopped in the middle of a film leaves the modal open.
 
@@ -292,8 +297,11 @@ A preset may also have one card swapped for another in the battle, once Demon Mo
 on (`"lateSwap"`, since 2026-12-26); not both: see "A card swapped after Demon Mode" and "A card swapped from a wave on".
 
 A preset named on the command line that is not in the file ends the run before it starts, and so
-does a key the tool does not know (`"fromwave"` for `"fromWave"`), in a preset or an entry. Keys
-that start with `_`, and `notes` and `why`, are yours.
+does a key the tool does not know (`"fromwave"` for `"fromWave"`), in a preset or an entry. That is
+with `--upgrades` asked for. Where buying is only on by default (the apps' starts name no preset for
+"auto") a file the tool cannot take does not end the run: it goes on, buys nothing and sets no perks,
+and says so once in the log. The Mac app's editor has the tool read a file through before it is saved.
+Keys that start with `_`, and `notes` and `why`, are yours.
 
 A preset is a list in priority order: an upgrade (as the Workshop names it) and the in-run level
 to take it to, or `max`, and if wanted the wave it waits for. On each visit the entries are bought
@@ -988,7 +996,7 @@ tap (`demon-<time>.png`, `demon-after-<time>.png`), and `demonModeTap` says why 
 line that follows, with `byTool`, confirms it. With no button for three seconds while the battle
 is in sight (the card is not in the preset, or Demon Mode was tapped by hand), that Second Wind is
 given up. When neither the bar nor the button shows for two seconds (the battle has ended, a
-pop-up), the run's own looks have the screen for three seconds before the watch goes on.
+pop-up), the run's own looks have the screen.
 
 The card preset in use decides whether it can work at all: the game's export says which cards are
 in use (`CardActive`), and `cards.json` (written by `./capture` from TheTowerSDK, with `names.ts`)
@@ -1095,10 +1103,8 @@ Land Mine Stun is the community's advice against them for a tower with no Wall. 
 ## A battle lost behind the modal
 
 When the tower dies with the modal open, the GAME STATS box comes up *under* the modal: the
-background goes a little darker and the modal goes on showing the last wave. So when the title
-has shown one wave for three waves' worth of time (21 seconds at x5; never less than 20), the
-tool closes the modal and looks. If the battle has ended it stops, or restarts with
-`--auto-restart`, and keeps the screenshot that showed the modal as
-`ended-under-modal-<time>.png`. If the battle is still on (the game is paused, or running slower
-than `--speed`) it opens the modal again and waits twice as long before the next such look, up
-to five minutes.
+background goes a little darker and the modal goes on showing the last wave. Since 2026-12-05 the
+tool is at home on the battle screen with the modal closed, and opens it for the few seconds of a
+wave's film: the box a battle ends on is seen where it comes up, and nothing looks behind the modal
+any more ([changelog.md](changelog.md), 2026-12-05, has how it did). A folder of before then may
+have an `ended-under-modal-<time>.png`.

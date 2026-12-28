@@ -69,7 +69,9 @@ shown to be one's own, by the link in an email, before it is let in.
 **What the app does.**
 
 - **Live**: how the run stands, its tier and wave, how near that is to the best and what the battle earns beside what is usual, what it
-  has earned, Pause and the game speed. The other controls are under More controls. A run that has stopped, or a Mac that is not
+  has earned, Pause and the game speed, whose stepper goes by halves and ends at the fastest the battle in hand goes: the figure
+  the tool found (x6.1 with the speed perk and the lab at x1.14), or "top" while it has found none (since 2026-12-27; the Mac's
+  dashboard has the same, and Start's ends at x5.0, the fastest a battle begins at). The other controls are under More controls. A run that has stopped, or a Mac that is not
   heard of, leaves the last run standing, with when it was last heard. The panels the dashboard always shows are under Wave
   data, with every event; the few that are news (`news` in `blocks/plain.ts`) are shown without it.
 - **Start**: one Start button, for every kind of start: a **Battle** or a **Dissonant** run on a
@@ -267,7 +269,8 @@ own in a widget's text.) "Today" is the Mac's own day, and a battle counts towar
 day it ended; the time captured leaves out any stretch of more than five minutes with nothing
 recorded. The same totals head the app's History screen, with yesterday's.
 
-**Game speed** is the one widget that reaches the game. Its − and + change a number on the phone and
+**Game speed** is the one widget that reaches the game (it goes by halves still, and x6.5 asked for with the speed perk gives
+the game's top). Its − and + change a number on the phone and
 nothing else; a **Set** then appears, away from both, and that alone sends the speed to the Mac, as
 the app's own does. It sends nothing for a number picked more than a minute before, on a locked
 phone, or when the run has not been heard of for fifteen minutes; and it is not offered for the lock
