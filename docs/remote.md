@@ -199,7 +199,7 @@ then it says that the capture is up and looking for the game.
 | Command | Does |
 |---|---|
 | pause, resume | As the dashboard's `p` and `u`: the game is paused at x0.0 when the step in hand is done. |
-| stop tool | As `q`: the tool stops after its look; the game is left as it is. With a start waiting for the tool to be built, that start is called off. |
+| stop tool | As `q`: the tool stops after its look; the game is left as it is (paused, where the stop came while the tool had it paused for a visit to the upgrades or a card swap: the log says so, since 2026-12-27). With a start waiting for the tool to be built, that start is called off. |
 | speed | Sets the game's speed and the speed the run keeps it at. |
 | saved setups, the queue, the goal, the alerts | Since 2026-12-21. Kept by the agent (`saveSetup`, `queueAdd`, `queueEdit`, `setGoal`, `setAlerts` and their like), in its own tree under `agent/plans`, so the Mac and every phone show the same. None but a queue's next battle reaches the tool. |
 | auto-restart | Turns RETRY at a battle's end on or off for the rest of the run. Refused with battles queued (since 2026-12-23): it is off until the queue is empty. A tool that `./capture` starts again after a crash has it as it was last (since 2026-12-23). |

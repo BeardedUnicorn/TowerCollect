@@ -74,7 +74,7 @@ func waitWhilePaused() {
             // No speed to set again: the battle is over.
             if held.paused { driver.stoodForPlayer(held.since.seconds()) }
         } else {
-            let resumed = resumeAfterWork(held, what: "while the capture was paused")
+            let resumed = resumeAfterWork(held, what: "while the capture was paused", toolsOwn: false)
             // The wave stood still for the pause: its length leaves it out.
             if held.paused { driver.stoodForPlayer(resumed.pausedSeconds) }
             if let back = resumed.back, back.isAt(speedToSet()) { carrying += ": the game is at x\(speedToSet())" }
