@@ -150,7 +150,7 @@ function BuyList({ entries, stats, wrongAt, onMove, onEntry, onAdd, onRemove }: 
           <li key={at} className={rowClass(at) + (wrong ? ' wrong' : '')}>
             <button {...handle(at)} aria-label={`move ${name}, ${at + 1} of ${entries.length}`}><Icon name="grip" /></button>
             <NumberField late label={`place of ${name}`} value={at + 1} min={1} max={entries.length} onChange={(to) => { if (to !== null && to - 1 !== at) onMove(at, to - 1); }} />
-            <Pick label={`upgrade ${at + 1}`} value={name} wrong={!stat} onChange={(next) => {
+            <Pick label={`upgrade ${at + 1}`} value={stat?.name ?? name} wrong={!stat} onChange={(next) => {
               const other = statNamed(stats, next);
               // (A level beyond the other's highest would be refused.)
               onEntry(at, { ...(level !== null && other && level > other.max ? withGoal(entry, goal, other.max) : entry), stat: next });

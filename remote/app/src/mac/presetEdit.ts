@@ -93,7 +93,17 @@ export function withGoal(entry: Fields, goal: Goal, level: number): Fields {
   return Object.fromEntries([...rest.slice(0, place), [key, value], ...rest.slice(place)]);
 }
 
-export const statNamed = (stats: PresetStat[], name: Json | undefined) => (typeof name === 'string' ? stats.find((each) => each.name.toLowerCase() === name.trim().toLowerCase()) : undefined);
+/// A name as the tool compares it (`upgradeNameKey` in Upgrades.swift): without its case, its spaces or its slashes.
+const nameKey = (name: string) => name.toLowerCase().replace(/[^\p{L}\p{N}%]/gu, '');
+
+/// The upgrade an entry names, by either name the tool takes it by. (By the Workshop's alone, and to the letter but
+/// for its case, until 2026-12-27: a file written by hand with "Defense Percent" or "Damage/Meter" ran, and here its
+/// entry was marked wrong, which keeps the whole file from being saved.)
+export function statNamed(stats: PresetStat[], name: Json | undefined): PresetStat | undefined {
+  if (typeof name !== 'string') return undefined;
+  const key = nameKey(name);
+  return stats.find((each) => nameKey(each.name) === key) ?? stats.find((each) => each.stat !== undefined && nameKey(each.stat) === key);
+}
 
 /// What is wrong with an entry, as far as can be told here; the tool has the last word.
 export function wrongWith(entry: Fields, stats: PresetStat[]): string | null {

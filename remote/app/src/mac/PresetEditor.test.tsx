@@ -5,7 +5,7 @@ import { act, useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { PresetsSaved } from '@towercollect/protocol/presets';
 import { PresetEditor, type PresetsDesk, type PresetsDraft } from './PresetEditor';
-import { copyPreset, entriesOf, fileOf, moveEntry, nameTaken, perksOf, presetIn, setEntry, setPerks, textOf, withGoal, type PresetFile } from './presetEdit';
+import { copyPreset, entriesOf, fileOf, moveEntry, nameTaken, perksOf, presetIn, setEntry, setPerks, statNamed, textOf, withGoal, wrongWith, type PresetFile } from './presetEdit';
 
 afterEach(cleanup);
 
@@ -28,6 +28,17 @@ describe('the file', () => {
     expect(textOf(setEntry(file, 'Farm', 0, withGoal(health, 'gain', 75)))).toBe(text.replace('"gain": 50', '"gain": 75'));
     // (The goal stands where the old one stood.)
     expect(Object.keys(withGoal(health, 'max', 1))).toEqual(['stat', 'to', 'why']);
+  });
+
+  // A file written by hand may name an upgrade as the SDK does, or without the spaces: the tool takes both.
+  it('knows an upgrade by either name the tool takes it by, whatever its case, spaces and slashes', () => {
+    const named = [...stats, { name: 'Defense %', stat: 'Defense Percent', tab: 'defense', max: 6000 }, { name: 'Damage / Meter', tab: 'attack', max: 200 }];
+    expect(statNamed(named, 'Defense Percent')?.name).toBe('Defense %');
+    expect(statNamed(named, 'defense %')?.name).toBe('Defense %');
+    expect(statNamed(named, 'damage/meter')?.name).toBe('Damage / Meter');
+    expect(statNamed(named, 'Thorns')).toBeUndefined();
+    expect(wrongWith({ stat: 'Defense Percent', to: 100 }, named)).toBeNull();
+    expect(wrongWith({ stat: 'Defense Percent', to: 7000 }, named)).toBe('Defense % goes no higher than 6000.');
   });
 
   it('copies a preset without what only one may answer to', () => {

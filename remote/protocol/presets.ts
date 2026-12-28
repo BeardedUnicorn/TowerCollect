@@ -2,8 +2,9 @@
 // read and written by the agent, and checked by the tool, which is the one that has to read it. The phone is sent
 // none of it.
 
-/// An upgrade the tool can buy in a battle, as the Workshop names it (in-run-upgrades.json).
-export interface PresetStat { name: string; tab: string; max: number }
+/// An upgrade the tool can buy in a battle, as the Workshop names it (in-run-upgrades.json). `stat` is the other
+/// name the tool takes it by, where it has one (the SDK's: "Defense Percent" for "Defense %"; since 2026-12-27).
+export interface PresetStat { name: string; tab: string; max: number; stat?: string }
 
 export interface PresetsRead {
   /// The file as it stands, or the example's where the player has none yet (`missing`).
