@@ -187,7 +187,7 @@ export function Overview({ status, history, standing, wave: waveNow, cardPreset 
         <section className="card overview-health" aria-label="the tower's health by the wave">
           <header>
             <h3>Tower health</h3>
-            {healthy && <ul className="legend"><li><i style={{ background: chrome.text }} />Lowest<b>{lowest.length > 0 && lowest.at(-1)![1] != null ? figure(lowest.at(-1)![1]!) : '–'}</b></li><li><i style={{ background: chrome.text3 }} />Total<b>{total.length > 0 && total.at(-1)![1] != null ? figure(total.at(-1)![1]!) : '–'}</b></li></ul>}
+            {healthy && <ul className="legend"><li className="hinted" title="The least health the tower had in those waves. It can stand above the total: Recovery Packages heal past it, and nothing else does."><i style={{ background: chrome.text }} />Lowest<b>{lowest.length > 0 && lowest.at(-1)![1] != null ? figure(lowest.at(-1)![1]!) : '–'}</b></li><li><i style={{ background: chrome.text3 }} />Total<b>{total.length > 0 && total.at(-1)![1] != null ? figure(total.at(-1)![1]!) : '–'}</b></li></ul>}
           </header>
           {healthy
             ? <RangeGraph label="The tower's health by wave: the lowest it was, and its total" log said={abbreviated} lines={[{ name: 'Total', points: total, colour: chrome.text3 }, { name: 'Lowest', points: lowest, colour: chrome.text, strong: true }]} />

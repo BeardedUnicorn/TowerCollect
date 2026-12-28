@@ -15,7 +15,7 @@ const command = (id: string, type: SentCommand['type'], state: SentCommand['stat
 
 /// What happened in the nine hours of the 'back' scene.
 export const backEvents = (now = Date.now()): RemoteEvent[] => [
-  { at: now - 6 * 3_600_000, kind: 'relaunched', title: 'The tool was started again', reason: 'recognition' },
+  { at: now - 6 * 3_600_000, kind: 'relaunched', title: 'The capture was started again', reason: 'recognition' },
   { at: now - 5 * 3_600_000, kind: 'slept', title: 'The Mac slept for 12m', seconds: 720 },
 ];
 

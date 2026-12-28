@@ -280,7 +280,7 @@ function TryIt({ stats, runs, capturing, onTry }: { stats: string[]; runs: RunSu
     if ('why' in answer) return setSaid(answer);
     const tried = triedOf(answer.text, stats.length);
     setWave(null);
-    setSaid(tried ? { tried, stats } : { why: 'the tool answered in a form this app does not read' });
+    setSaid(tried ? { tried, stats } : { why: 'the capture answered in a form this app does not read' });
   };
   const shown = said && 'tried' in said ? said : null;
   const row = shown && (shown.tried.rows.find((each) => each.wave === wave) ?? shown.tried.rows[shown.tried.rows.length - 1]);
@@ -355,7 +355,7 @@ export function PresetEditor({ desk, draft: [draft, setDraft], cards, history, c
   const back = <button type="button" className="button quiet" onClick={onBack}>Back to Start</button>;
   if (!draft) {
     return (
-      <Page title="Upgrade presets" context="What the tool buys in a battle, and in which order" actions={back} className="mac-presets">
+      <Page title="Upgrade presets" context="What the capture buys in a battle, and in which order" actions={back} className="mac-presets">
         {failed ? <EmptyState title="The presets could not be read"><p>{sentence(failed)}</p><button type="button" className="button" onClick={() => void open()}>Try again</button></EmptyState> : <><Skeleton height={48} /><Skeleton height={320} /></>}
       </Page>
     );
@@ -382,7 +382,7 @@ export function PresetEditor({ desk, draft: [draft, setDraft], cards, history, c
   return (
     <Page
       title="Upgrade presets" className="mac-presets"
-      context={dirty ? `Not saved${said ? '' : ' yet'}: ${changed.join(', ')}` : draft.saved ? 'Saved' : read.missing ? 'The example: save it as your own once it is changed' : 'What the tool buys in a battle, and in which order'}
+      context={dirty ? `Not saved${said ? '' : ' yet'}: ${changed.join(', ')}` : draft.saved ? 'Saved' : read.missing ? 'The example: save it as your own once it is changed' : 'What the capture buys in a battle, and in which order'}
       actions={<>
         {back}
         {dirty && <ConfirmButton className="quiet" label="Discard" title="Discard the changes?" question={`What was changed in ${changed.join(', ')} since the last save is lost.`} confirm="Discard them" tone="warn" onConfirm={() => void open(name)} disabled={busy} />}
@@ -396,7 +396,7 @@ export function PresetEditor({ desk, draft: [draft, setDraft], cards, history, c
         </Notice>
       )}
       {failed && <Notice>{sentence(failed)}</Notice>}
-      {draft.saved && <Notice tone="good">Saved. {draft.saved.backup ? `The file as it was is kept as ${draft.saved.backup}. ` : ''}{capturing ? 'The capture that is running takes these up at its next battle: the battle in hand is bought for as it was.' : 'The next run buys by these.'}</Notice>}
+      {draft.saved && <Notice tone="good">Saved. {draft.saved.backup ? `The file as it was is kept as ${draft.saved.backup}. ` : ''}{capturing ? 'The capture that is running takes these up at its next battle: the current battle is bought for as it was.' : 'The next run buys by these.'}</Notice>}
       {wrong > 0 && <Notice>{wrong === 1 ? 'One entry' : `${wrong} entries`} cannot be saved as {wrong === 1 ? 'it stands: it is' : 'they stand: they are'} marked in {names.filter((each) => entriesOf(presetIn(now, each)).some((entry) => wrongWith(entry, read.stats))).join(', ')}.</Notice>}
       <div className="preset-names" role="tablist" aria-label="presets">
         {names.map((each) => <button key={each} type="button" role="tab" aria-selected={each === name} className={'chip' + (each === name ? ' on' : '')} onClick={() => setDraft({ ...draft, name: each })}>{each}{changed.includes(each) && <i className="edited" role="img" aria-label="changed" />}</button>)}

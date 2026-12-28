@@ -165,7 +165,7 @@ test('what the tool does in the game is switched while it runs, and what the nex
   const doing = { ...status, gems: true, demon: true, buying: false };
   const { unmount } = render(<RemoteContext.Provider value={remote({ agent, status: doing, catalog })}><RunDoes /></RemoteContext.Provider>);
   expect(screen.getByText('Upgrade buying off')).toBeTruthy();
-  unfold(/^What the tool does/);
+  unfold(/^What the capture does/);
   // The switches say what the tool says it does.
   expect(screen.getByRole('switch', { name: 'collect gems' }).getAttribute('aria-checked')).toBe('true');
   expect(screen.getByRole('switch', { name: 'buy upgrades' }).getAttribute('aria-checked')).toBe('false');
@@ -179,7 +179,7 @@ test('what the tool does in the game is switched while it runs, and what the nex
   sent.length = 0;
   const idle = render(<RemoteContext.Provider value={remote({ agent: { ...agent, capture: 'none' }, catalog })}><Start /></RemoteContext.Provider>);
   expect(screen.getByText('for the next run')).toBeTruthy();
-  unfold(/^What the tool does/);
+  unfold(/^What the capture does/);
   fireEvent.click(screen.getByRole('switch', { name: 'collect gems' }));
   fireEvent.click(screen.getByRole('switch', { name: 'demon mode' }));
   expect(sent).toEqual([]);
@@ -224,7 +224,7 @@ test('under Upgrades the run says why its preset, and the perks that preset is p
   // A setting of another preset's perks says nothing of this one's, and a list the database left out is none.
   const other = render(<RemoteContext.Provider value={remote({ agent, status: { ...doing, upgradePreset: 'Push', perksSet: { preset: 'Farm', done: true } }, catalog })}><RunDoes /></RemoteContext.Provider>);
   expect(row()).toContain('1 ranked');
-  expect(row()).toContain('Not set by the tool in this run');
+  expect(row()).toContain('Not set by the capture in this run');
   other.unmount();
 
   // A preset that names no perks leaves the game's as they are.
@@ -245,13 +245,13 @@ test('under Upgrades the run says why its preset, and the perks that preset is p
 test('a run that only watches, or a tool too old to say, is not switched', () => {
   const catalog = { cardPresets: ['Farm'], cardPreset: 'Farm', upgradePresets: [], tier: 7, updatedAt: now };
   const watching = render(<RemoteContext.Provider value={remote({ agent, status: { ...status, driving: false, gems: false, demon: false, buying: false }, catalog })}><RunDoes /></RemoteContext.Provider>);
-  unfold(/^What the tool does/);
+  unfold(/^What the capture does/);
   expect(screen.getByText('Watching only')).toBeTruthy();
   expect((screen.getByRole('switch', { name: 'collect gems' }) as HTMLButtonElement).disabled).toBe(true);
   watching.unmount();
   render(<RemoteContext.Provider value={remote({ agent, status, catalog })}><RunDoes /></RemoteContext.Provider>);
-  unfold(/^What the tool does/);
-  expect(screen.getByText('The tool on the Mac is too old')).toBeTruthy();
+  unfold(/^What the capture does/);
+  expect(screen.getByText('The capture on the Mac is too old')).toBeTruthy();
   expect((screen.getByRole('switch', { name: 'buy upgrades' }) as HTMLButtonElement).disabled).toBe(true);
 });
 
@@ -382,7 +382,7 @@ test('Start says what its button starts and what each preset stands at, and take
   // Nothing has to be unfolded to see what the run is started with: a closed row says it.
   expect(screen.getByRole('switch', { name: 'auto-restart' })).toBeTruthy();
   expect(screen.getByRole('button', { name: /^Cards/ }).textContent).toContain('Farm');
-  expect(screen.getByRole('button', { name: /^What the tool does/ }).textContent).toContain('all on');
+  expect(screen.getByRole('button', { name: /^What the capture does/ }).textContent).toContain('all on');
   // One is open at a time.
   unfold(/^Cards/);
   expect(document.querySelector('.choices.cards')).toBeTruthy();

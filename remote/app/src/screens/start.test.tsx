@@ -105,7 +105,7 @@ test('auto-restart is off on Start while battles are queued, and is as it was ch
   const restart = () => screen.getByRole('switch', { name: 'auto-restart' }) as HTMLButtonElement;
   expect([restart().disabled, restart().getAttribute('aria-checked')]).toEqual([true, 'false']);
   expect(screen.getByText('Off while battles are queued')).toBeTruthy();
-  expect(screen.getByText(/After the last, the tool stops: auto-restart is off/)).toBeTruthy();
+  expect(screen.getByText(/After the last, the capture stops: auto-restart is off/)).toBeTruthy();
   expect(screen.getByLabelText('what the button starts').textContent).toContain('one battle');
   press('Start Tier 7');
   expect(sent[0][1]?.on).toBe(false);
@@ -120,11 +120,11 @@ test('auto-restart is off on Start while battles are queued, and is as it was ch
 test('the queue says what comes after a tournament that is its last', () => {
   const cup = { id: 't', start: { kind: 'tournament' as const } };
   const behind = show({ agent: agentWith({ queue: { entries: [cup], next: 't', waiting: null } }, { capture: 'running' }), status });
-  expect(screen.getByText(/After the tournament the farm has one more battle, and the tool stops/)).toBeTruthy();
+  expect(screen.getByText(/After the tournament the farm has one more battle, and the capture stops/)).toBeTruthy();
   behind.unmount();
   // Entered first of all, it breaks into no farm.
   show({ agent: agentWith({ queue: { entries: [cup], next: null, waiting: 'no capture is running' } }) });
-  expect(screen.getByText(/After the last, the tool stops/)).toBeTruthy();
+  expect(screen.getByText(/After the last, the capture stops/)).toBeTruthy();
 });
 
 // MARK: - With a battle being recorded
@@ -146,7 +146,7 @@ test('a battle is queued with presets of its own while another is recorded, and 
   fireEvent.click(choice('Cards', 'Push'));
   fireEvent.click(choice('Workshop', 'Dissonant'));
   fireEvent.click(choice('Upgrades', 'Push'));
-  fireEvent.click(screen.getByRole('button', { name: /^What the tool does/ }));
+  fireEvent.click(screen.getByRole('button', { name: /^What the capture does/ }));
   fireEvent.click(screen.getByRole('switch', { name: 'collect gems' }));
   expect(sent).toEqual([]);
   press('Add to queue');

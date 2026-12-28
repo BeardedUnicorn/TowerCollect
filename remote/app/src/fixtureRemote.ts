@@ -147,9 +147,9 @@ export function useFixtureRemote(scene = 'running'): Remote {
       setTimeout(() => step('running'), 900);
       setTimeout(() => {
         if (type === 'setCardPreset') setLive((before) => ({ ...before, cardPresetNext: args?.name ?? null }));
-        if (type === 'setCardPreset') return step('done', 'the game changes cards only between battles: ' + (args?.name ?? 'it') + ' is taken at the main menu before the next battle the tool starts');
+        if (type === 'setCardPreset') return step('done', 'the game changes cards only between battles: ' + (args?.name ?? 'it') + ' is taken at the main menu before the next battle the capture starts');
         if (type === 'setWorkshopPreset') setLive((before) => ({ ...before, workshopPresetNext: args?.name ?? null }));
-        if (type === 'setWorkshopPreset') return step('done', 'the Workshop preset is changed only between battles: ' + (args?.name ?? 'it') + ' is taken at the main menu before the next battle the tool starts');
+        if (type === 'setWorkshopPreset') return step('done', 'the Workshop preset is changed only between battles: ' + (args?.name ?? 'it') + ' is taken at the main menu before the next battle the capture starts');
         step('done');
         setPlans((before) => playPlans(before, type, args, true, catalog.account ?? null));
         if (type === 'stopTool') setStopped(true);

@@ -50,7 +50,7 @@ test('a Mac that slept is not said to have been quit, and one that was quit is n
 });
 
 test('the header says what matters most first', () => {
-  expect(standing(data({ status: { ...status, recogniserFailing: true } }))).toEqual({ tone: 'bad', text: 'Reader failing · Tier 7 · Wave 1,383' });
+  expect(standing(data({ status: { ...status, recogniserFailing: true } }))).toEqual({ tone: 'bad', text: 'Text recognition failing · Tier 7 · Wave 1,383' });
   expect(standing(data({ status: { ...status, state: 'paused', recogniserFailing: true } })).text).toBe('Paused · Tier 7 · Wave 1,383');
   expect(standing(data({ status: { ...status, tier: null } })).text).toBe('Capturing');
 });

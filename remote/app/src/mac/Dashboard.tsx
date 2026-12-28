@@ -45,7 +45,7 @@ const keysHelp = (groups: number): Array<[string, string]> => [
   ['[ ]', 'The battle before and after'],
   ['{ }', 'The run before and after'],
   ['Enter', 'Open the battle or run picked'],
-  ['r', 'Back to the capture and its battle in hand'],
+  ['r', 'Back to the capture and its current battle'],
   ['l', 'The logs: the run\'s, its votes and training, the agent\'s, and shut (Esc shuts them)'],
   ['p u', 'Pause, and carry on'],
   ['space e', 'In a replay: pause, and jump to the end'],
@@ -58,14 +58,14 @@ const keysHelp = (groups: number): Array<[string, string]> => [
 /// What the last waves' terse headings mean, said on hover.
 /// (A tool built before 2026-12-25 heads two of them "skip" and "secs".)
 const waveHints: Record<string, string> = {
-  skipped: 'Waves the game or the tool passed over before this one',
-  skip: 'Waves the game or the tool passed over before this one',
+  skipped: 'Waves the game or the capture passed over before this one',
+  skip: 'Waves the game or the capture passed over before this one',
   added: 'Enemies this wave added to the total (STATS: Total Enemies)',
   coins: 'Coins as they stood at this wave',
   seconds: 'The seconds the wave took',
   secs: 'The seconds the wave took',
   rate: 'The spawn rate the wave was read at',
-  'read by': 'How WAVE INFO and STATS were read: by glyph (matched against drawings the tool has learned), or by a vote of text-recognition passes',
+  'read by': 'How WAVE INFO and STATS were read: by glyph (matched against drawings the capture has learned), or by a vote of text-recognition passes',
 };
 
 /// Whether a key press is the dashboard's: not typed into a field, and no dialog open.
@@ -201,7 +201,7 @@ function StatusBar({ data, viewer, history, onSeeLog, now, stale }: {
               <div className="coins"><dt>{run.coinsEarnedText ? 'Coins earned' : 'Coins'}</dt><dd>{run.coinsEarnedText ?? run.coinsText ?? '–'}</dd></div>
               <div className="coins">
                 <dt title={[
-                  gameRate != null ? 'The game\'s own figure, over the whole battle (Battle Report: Coins Per Hour)' : 'What the tool has seen earned, since the capture began',
+                  gameRate != null ? 'The game\'s own figure, over the whole battle (Battle Report: Coins Per Hour)' : 'What the capture has seen earned since it began',
                   sinceBegan,
                   !usualHere && wave != null ? (run.cardPreset ? `No other ${like(false)} has been at wave ${count(wave)} yet: there is nothing to set it beside` : 'The card preset in use is not known: there is nothing to set it beside') : null,
                 ].filter(Boolean).join('. ') || undefined}>Coins / hour{gameRate == null && run.coinsPerHour != null && <small> since capture began</small>}</dt><dd>{gameRate ?? (run.coinsPerHour != null ? figure(run.coinsPerHour) : '–')}</dd>
@@ -254,7 +254,7 @@ function Controls({ away, stale, onStart }: { away: boolean; stale: boolean; onS
       <section className="card mac-controls idle" aria-label="the run's controls">
         <h3>{starting ? 'A capture is starting' : 'No capture running'}</h3>
         {starting && data.agent?.buildingSince != null ? <Building since={data.agent.buildingSince} small />
-          : <p className="note">{starting ? 'Waiting for the tool to say where the game is.' : data.agent?.lastExit ?? 'Start a run, or record the battle the game is already in.'}</p>}
+          : <p className="note">{starting ? 'Waiting for the capture to find the game.' : data.agent?.lastExit ?? 'Start a run, or record the battle the game is already in.'}</p>}
         {!starting && onStart && <StartAgain queue={plansOf(data.agent).queue} onStart={onStart} className="wide" />}
       </section>
     );
@@ -274,7 +274,7 @@ function Controls({ away, stale, onStart }: { away: boolean; stale: boolean; onS
       </div>
       {status.collect != null && (
         <div className={waiting('setCollection') ? 'busy' : ''} title={status.collectWhy ? undefined : status.collect === 'lean' ? 'Lean now: a full film every so many waves' : 'Every wave is filmed'}>
-          <Setting label="Film every wave">
+          <Setting label="Every wave">
             <Switch label="every wave" on={(status.collectAsked ?? status.collect) === 'full'} disabled={!may.collection || stale || waiting('setCollection')} onChange={(on) => actions.send('setCollection', { name: on ? 'full' : 'auto' })} />
           </Setting>
           {/* (Why it films as it does is a sentence or two, the tool's own. Under the row it has the card's width:
@@ -283,7 +283,7 @@ function Controls({ away, stale, onStart }: { away: boolean; stale: boolean; onS
         </div>
       )}
       <RunDoes />
-      {!driving && <p className="note">Watching only: the tool is not driving the game.</p>}
+      {!driving && <p className="note">Watching only: the capture does not play the game.</p>}
       <div className="mac-actions">
         {phase === 'paused'
           ? <button type="button" className={'button go' + (waiting('resume') ? ' busy' : '')} disabled={stale || waiting('resume')} aria-busy={waiting('resume') || undefined} aria-keyshortcuts="u" onClick={() => actions.send('resume')}><PlayIcon />{waiting('resume') ? 'Resuming…' : 'Resume'}<kbd aria-hidden="true">u</kbd></button>
@@ -294,8 +294,8 @@ function Controls({ away, stale, onStart }: { away: boolean; stale: boolean; onS
           onConfirm={() => actions.send('endBattle')}
         />
         <ConfirmButton
-          label="Stop tool" className="quiet bad" tone="bad" disabled={stale} busy={waiting('stopTool')}
-          title="Stop the tool?" question="The capture writes what it has read and ends. The game is left as it is, and nothing more is recorded." confirm="Stop the tool"
+          label="Stop capture" className="quiet bad" tone="bad" disabled={stale} busy={waiting('stopTool')}
+          title="Stop the capture?" question="It writes what it has read and ends. The game is left as it is, and nothing more is recorded." confirm="Stop the capture"
           onConfirm={() => actions.send('stopTool')}
         />
       </div>
@@ -353,7 +353,7 @@ export function ThisWave({ panels, live }: {
       )}
       {notes.length > 0 && (
         <details className="mac-notes">
-          <summary><Chevron />{notes.length === 1 ? '1 note from the tool' : `${notes.length} notes from the tool`}</summary>
+          <summary><Chevron />{notes.length === 1 ? '1 note from the capture' : `${notes.length} notes from the capture`}</summary>
           {notes.map((note, index) => <p key={index} className="note">{note}</p>)}
         </details>
       )}
@@ -543,7 +543,7 @@ function ViewArea({ data, ui, setUi, viewer, current, shown, overview }: {
             </div>
           ) : frame && words ? <EmptyState title={capital(inner[shown.capture] ?? current?.long ?? 'Nothing here')}>{words.map(capital).join(' ')}</EmptyState>
             : frame ? <BlockRenderer blocks={frame.blocks} picking={picking} slicing={slicing} open />
-            : <EmptyState asking={data.link.up}>{data.link.up ? 'Asking the tool for this view…' : 'The agent is not reached.'}</EmptyState>}
+            : <EmptyState asking={data.link.up}>{data.link.up ? 'Asking the capture for this view…' : 'The agent is not reached.'}</EmptyState>}
         </div>}
         {ui.detail >= 0 && (
           <div className="mac-detail" role="region" aria-label="a wave's table">
@@ -573,7 +573,7 @@ function Readers({ status }: { status: DashStatus }) {
   const tidy = (part: string | undefined) => (part ? plain(part).replace(/^[\s·]+|[\s·]+$/g, '') : '');
   const parts: Array<{ name: string; hint: string; text: ReactNode }> = [{ name: 'Not completed', hint: 'Readings of a wave, or of STATS, that could not be completed', text: <Spans spans={[footer.count]} /> }];
   const add = (name: string, hint: string, text: ReactNode | '') => { if (text !== '') parts.push({ name, hint, text }); };
-  add('How they were read', 'By glyph (matched against drawings the tool has learned), or settled by a vote of text-recognition passes', tidy(footer.readers));
+  add('How they were read', 'By glyph (matched against drawings the capture has learned), or settled by a vote of text-recognition passes', tidy(footer.readers));
   if (footer.learned) add('Drawings', 'Drawings the glyph matcher has learned in this run', <Spans spans={[footer.learned]} />);
   add('Disputed', 'Votes that contradicted a drawing the matcher has', tidy(footer.disputed));
   add('Waiting', 'Drawings waiting to be named the same a second time before they are kept', tidy(footer.waiting));
@@ -584,8 +584,8 @@ function Readers({ status }: { status: DashStatus }) {
 function Starting({ data }: { data: MacData }) {
   const steps: Array<[string, boolean]> = [
     ['The agent is up', data.link.up && data.agent != null],
-    ['The capture tool is built', data.agent != null && data.agent.buildingSince == null],
-    ['The capture tool is started', data.agent?.tool != null],
+    ['The capture is built', data.agent != null && data.agent.buildingSince == null],
+    ['The capture is started', data.agent?.tool != null],
     ['The game is found', data.frames.hello != null],
     ['The first wave is read', data.frames.status?.wave != null],
   ];
@@ -794,14 +794,14 @@ export function Dashboard({ data, viewer, onStart, onHistory, onSetup, onRetry, 
             <h2>{stale ? 'Not connected to the agent' : fresh ? 'Welcome to TowerCollect' : 'No capture running'}</h2>
             {stale ? <p className="note">Whether a capture is running is not known until the agent answers. One that was running goes on meanwhile.</p> : fresh ? (
               <ol className="mac-how">
-                <li><b>Set up</b>Let TowerCollect see the game and tap in it: the Setup screen checks each permission.</li>
-                <li><b>Start a run</b>Pick a tier and what the run is started with. The tool opens the game and starts the battle.</li>
+                <li><b>Set up</b>Let TowerCollect see the game and tap in it: Settings, under Permissions, checks each one.</li>
+                <li><b>Start a run</b>Pick a tier and what the run is started with. The capture opens the game and starts the battle.</li>
                 <li><b>Leave it running</b>Every wave is read and kept. Close the window whenever you like: the run goes on.</li>
               </ol>
             ) : <p className="note">{remote.agent?.lastExit ?? 'Start a run, or record the battle the game is already in. The runs so far are in the History.'}</p>}
             <div className="mac-gate-buttons">
               {stale ? onRetry && <button type="button" className="button solid" onClick={onRetry}>Try again now</button>
-                : onSetup ? <button type="button" className="button solid" onClick={onSetup}>Open Setup</button>
+                : onSetup ? <button type="button" className="button solid" onClick={onSetup}>Open Permissions</button>
                 : onStart && <button type="button" className="button solid" onClick={onStart}><PlayIcon />Start a run</button>}
             </div>
           </div>

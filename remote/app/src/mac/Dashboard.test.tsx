@@ -61,7 +61,7 @@ describe('the Mac app\'s dashboard', () => {
       const body = document.querySelector('.mac-view-body') as HTMLElement;
       // (A view that is words alone is a list of its lines, or, a line or two, said in the middle of the stage.)
       expect(body.querySelector('.blocks, .mac-words, .empty:not(.asking)'), `view ${show.view}, graph ${show.capture} is drawn`).not.toBeNull();
-      expect(body.textContent).not.toContain('Asking the tool');
+      expect(body.textContent).not.toContain('Asking the capture');
       act(() => { fireEvent.keyDown(window, { key: 'ArrowRight' }); });
     }
     expect(seen.size).toBe(all);
@@ -211,7 +211,7 @@ describe('the Mac app\'s dashboard', () => {
     expect(said?.textContent).toBe(why);
     // (Not in the row with the switch, where it was three short lines beside it.)
     expect(said?.closest('.setting')).toBeNull();
-    expect(within(view.container.querySelector<HTMLElement>('.mac-controls')!).getByRole('switch', { name: 'every wave' }).closest('.setting')?.textContent).toBe('Film every wave');
+    expect(within(view.container.querySelector<HTMLElement>('.mac-controls')!).getByRole('switch', { name: 'every wave' }).closest('.setting')?.textContent).toBe('Every wave');
   });
 
   it('shows what the capture has earned, and not while another run is looked at', () => {
@@ -382,11 +382,11 @@ describe('the Mac app\'s dashboard', () => {
     const starting = { ...none, agent: { host: 'mac', capture: 'starting' as const, lastExit: null, startedCapture: true, tool: 'capture' as const, shown: null, phoneLink: { status: 'off' as const }, databaseUp: false, phonesOnline: 0, updatedAt: 0 } };
     const view = render(<RemoteContext.Provider value={remote()}><Dashboard data={starting} viewer={nobody} /></RemoteContext.Provider>);
     const steps = [...view.container.querySelectorAll('.mac-steps li')].map((step) => `${step.className}:${step.textContent}`);
-    expect(steps).toEqual(['done:The agent is up', 'done:The capture tool is built', 'done:The capture tool is started', 'doing:The game is found', ':The first wave is read']);
+    expect(steps).toEqual(['done:The agent is up', 'done:The capture is built', 'done:The capture is started', 'doing:The game is found', ':The first wave is read']);
     // Waiting for the build, which can take minutes: for how long so far, and the way to call it off.
     const given = remote();
     view.rerender(<RemoteContext.Provider value={given}><Dashboard data={{ ...starting, agent: { ...starting.agent, tool: null, buildingSince: Date.now() - 80_000 } }} viewer={nobody} /></RemoteContext.Provider>);
-    expect(view.container.querySelector('.mac-steps .doing')?.textContent).toBe('The capture tool is built');
+    expect(view.container.querySelector('.mac-steps .doing')?.textContent).toBe('The capture is built');
     expect(view.container.textContent).toContain('1m 20s so far');
     fireEvent.click(view.getByRole('button', { name: "Don't start it" }));
     expect(given.actions.send).toHaveBeenCalledWith('stopTool');
@@ -412,7 +412,7 @@ describe('the Mac app\'s dashboard', () => {
     const onSetup = vi.fn();
     const view = render(<RemoteContext.Provider value={remote()}><Dashboard data={none} viewer={nobody} onStart={() => {}} onSetup={onSetup} /></RemoteContext.Provider>);
     expect(view.queryByRole('button', { name: 'Start a run' })).toBeNull();
-    fireEvent.click(view.getByRole('button', { name: 'Open Setup' }));
+    fireEvent.click(view.getByRole('button', { name: 'Open Permissions' }));
     expect(onSetup).toHaveBeenCalled();
   });
 

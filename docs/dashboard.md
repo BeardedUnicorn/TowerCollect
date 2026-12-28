@@ -48,7 +48,7 @@ that program and is no more.
   earn beside what is usual, and how far is it from the best. The coins an hour by the wave, over the range that the last battles like
   it came to (up to seven; the middle one dashed, and with five or more the highest and the lowest left out; none under three), for
   the battle so far or at that wave; the wave on the way to the best of its kind, with where such battles usually end; and the
-  tower's health, the least and the total. It is drawn by the app from the history (`mac/Overview.tsx`), which has a point in every fifty
+  tower's health, the least and the total (the least can stand above the total: Recovery Packages heal past it, which the card says under the pointer since 2026-12-28). It is drawn by the app from the history (`mac/Overview.tsx`), which has a point in every fifty
   waves and is read again about every five minutes, so its line says to which wave it goes.
 - **Views**, in seven groups. A group's key shows its first view, and pressed again its next;
   `←` `→` go through every view in turn. In a narrow window the views of a group are a menu.
@@ -189,7 +189,7 @@ capture keeps recording, and `p`, `u` and `q` are still its keys.
 | `p` | Pause: once the step under way ends (a few seconds at most), the game is paused at x0.0 and the capture stops looking and clicking. Under `--no-stats` only the capture pauses: the tool does not set the game's speed there. A stop while paused leaves the game paused. |
 | `u` | Carry on after `p`: the game is set going again at its speed, and the capture goes on from the battle screen. The time paused is left out of the wave's `waveSeconds`. |
 | space, `e` | In a replay: pause, and jump to the end. |
-| `q`, Ctrl-C | Stop. Press again to leave at once. (Not in the Mac app, where Stop tool asks first.) |
+| `q`, Ctrl-C | Stop. Press again to leave at once. (Not in the Mac app, where Stop capture asks first.) |
 | `?` | The keys. |
 
 A new wave lights the title for a moment. `--no-motion` (or `NO_COLOR`, or `TOWER_REDUCE_MOTION=1`) shows the

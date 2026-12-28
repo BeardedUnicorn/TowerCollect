@@ -21,7 +21,7 @@ import { Chevron, ConfirmButton, EmptyState, Fold, HexBadge, Notice, Panel, Paus
 /// How the run stands, in one word or two and one tone: said once, at the top of the screen.
 function state(now: Situation): { tone: Tone; word: string } {
   const status = now.status!;
-  if (status.recogniserFailing) return { tone: 'bad', word: now.phase === 'paused' ? 'Paused · reader failing' : 'Reader failing' };
+  if (status.recogniserFailing) return { tone: 'bad', word: now.phase === 'paused' ? 'Paused · text recognition failing' : 'Text recognition failing' };
   if (now.phase === 'paused') return { tone: 'warn', word: runWords.paused };
   if (now.phase === 'stopping') return { tone: 'warn', word: runWords.stopping };
   if (now.phase === 'starting') return { tone: 'idle', word: runWords.starting };
@@ -233,7 +233,7 @@ export function Live({ go }: { go: (tab: 'start' | 'history') => void }) {
           {!down && phase === 'starting' && agent?.buildingSince != null ? <Building since={agent.buildingSince} /> : (
             <p className="note">
               {down ? down.body
-                : phase === 'starting' ? 'Waiting for the tool to say where the game is.'
+                : phase === 'starting' ? 'Waiting for the capture to find the game.'
                 : agent?.lastExit ?? 'Start a run, or record the battle the game is already in.'}
             </p>
           )}
@@ -250,7 +250,7 @@ export function Live({ go }: { go: (tab: 'start' | 'history') => void }) {
       {/* (While the Mac is offline that says more.) */}
       {agent?.online && agent.pushFailingSince != null && <AlertsUnsent since={agent.pushFailingSince} clockOffset={data.clockOffset} />}
 
-      {status?.state === 'starting' && <Notice tone="info">Waiting for a battle. The tool starts one only from the game's Battle tab, the first along the bottom of its main menu; or start one in the game.</Notice>}
+      {status?.state === 'starting' && <Notice tone="info">Waiting for a battle. The capture starts one only from the game's Battle tab, the first along the bottom of its main menu; or start one in the game.</Notice>}
 
       {status && (
         <>
@@ -262,7 +262,7 @@ export function Live({ go }: { go: (tab: 'start' | 'history') => void }) {
           </div>
 
           <section className="card">
-            {!driving && <p className="note">Watching only: the tool is not driving the game.</p>}
+            {!driving && <p className="note">Watching only: the capture does not play the game.</p>}
             {phase === 'paused' ? <button type="button" className={'button go wide' + (waiting('resume') ? ' busy' : '')} disabled={waiting('resume')} aria-busy={waiting('resume') || undefined} onClick={() => actions.send('resume')}><PlayIcon />{waiting('resume') ? 'Resuming…' : 'Resume'}</button>
               : <button type="button" className={'button wide' + (waiting('pause') ? ' busy' : '')} disabled={phase !== 'running' || waiting('pause')} aria-busy={waiting('pause') || undefined} onClick={() => actions.send('pause')}><PauseIcon />{waiting('pause') ? 'Pausing…' : 'Pause'}</button>}
             <div className="rows">
@@ -295,8 +295,8 @@ export function Live({ go }: { go: (tab: 'start' | 'history') => void }) {
                     onConfirm={() => actions.send('endBattle')}
                   />
                   <ConfirmButton
-                    label="Stop tool" tone="bad" busy={waiting('stopTool')}
-                    question="Stop the tool on the Mac? The game is left as it is; nothing more is recorded." confirm="Stop the tool"
+                    label="Stop capture" tone="bad" busy={waiting('stopTool')}
+                    title="Stop the capture?" question="It writes what it has read and ends. The game is left as it is, and nothing more is recorded." confirm="Stop the capture"
                     onConfirm={() => actions.send('stopTool')}
                   />
                 </div>

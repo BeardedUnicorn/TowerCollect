@@ -13,7 +13,7 @@ export function Building({ since, small }: { since: number; small?: boolean }) {
   const asked = data.commands.some((command) => command.type === 'stopTool' && stillWaiting(command));
   return (
     <>
-      <p className="note">Building the capture tool first, {duration(now - since)} so far. The capture starts when it is done.</p>
+      <p className="note">Building the capture first, {duration(now - since)} so far. The capture starts when it is done.</p>
       <button type="button" className={'button' + (small ? ' small' : '') + (asked ? ' busy' : '')} disabled={asked} onClick={() => actions.send('stopTool')}>Don't start it</button>
     </>
   );

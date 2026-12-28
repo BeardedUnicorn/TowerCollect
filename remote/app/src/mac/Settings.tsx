@@ -73,7 +73,7 @@ function AgentPart({ data }: { data: MacData }) {
           <dl className="facts-list rows">
             <div><dt>Mac</dt><dd>{agent.host}</dd></div>
             <div><dt>Capture</dt><dd>{agent.capture}{agent.startedCapture ? ' (started here)' : ''}</dd></div>
-            <div><dt>Tool on the line</dt><dd>{agent.tool ? `${agent.tool} · ${buildSaid(agent.toolBuild)}` : 'none'}</dd></div>
+            <div><dt>Capture on the line</dt><dd>{agent.tool ? `${agent.tool} · ${buildSaid(agent.toolBuild)}` : 'none'}</dd></div>
             <div><dt>Shown in the dashboard</dt><dd>{agent.shown ? `${agent.shown.mode} ${agent.shown.folder ? `· ${agent.shown.folder.split('/').pop()}` : ''}` : 'nothing'}</dd></div>
             {agent.lastExit && <div><dt>Last stop</dt><dd>{agent.lastExit}</dd></div>}
             <div><dt>Last heard</dt><dd>{data.link.up ? whenOf(agent.updatedAt, now) : `${whenOf(agent.updatedAt, now)} (not reached now)`}</dd></div>
@@ -81,7 +81,7 @@ function AgentPart({ data }: { data: MacData }) {
             <div><dt>The agent</dt><dd>{buildSaid(agent.build)}</dd></div>
           </dl>
         ) : <EmptyState compact asking>Waiting for the agent…</EmptyState>}
-        {agent && buildsDiffer(app, agent.build, agent.toolBuild) && <p className="note under">The app, the agent and the tool are not all of the same commit: an older one lacks what was changed since. The agent is brought up to date by starting it again, and the app by building it.</p>}
+        {agent && buildsDiffer(app, agent.build, agent.toolBuild) && <p className="note under">The app, the agent and the capture are not all of the same commit: an older one lacks what was changed since. The agent is brought up to date by starting it again, and the app by building it.</p>}
       </section>
       <section className="mac-agent-log" aria-label="the agent's log">
         <header>

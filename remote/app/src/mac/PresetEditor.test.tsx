@@ -210,7 +210,7 @@ describe('the editor', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Rush' }));
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     // (Until 2026-12-27 it went on with those it was started with, and said so.)
-    expect(await screen.findByText(/takes these up at its next battle: the battle in hand is bought for as it was/)).toBeTruthy();
+    expect(await screen.findByText(/takes these up at its next battle: the current battle is bought for as it was/)).toBeTruthy();
     expect(screen.getByText(/played again once it has ended/)).toBeTruthy();
   });
 });

@@ -288,8 +288,8 @@ export function Start({ onStarted, roomy = false, expect }: {
   // Asked first: a battle in hand ended, or one there may be, or gems spent on a ticket.
   // (By the game's timetable, as the card above says it: it is not known from the game itself.)
   const closed = kind === 'tournament' && tournamentOpenSince(clock) === null;
-  const question = closed ? `No tournament is open now: the next opens in ${duration(nextTournamentOpening(clock) - clock)}. ${ending ? 'End the battle in hand and ask for one anyway?' : mayEnd ? 'If the game is in a battle, end it and ask for one anyway?' : 'Ask for one anyway?'}`
-    : ending ? (kind === 'tournament' ? 'End the battle in hand and enter the tournament?' : `End the battle in hand and start ${what} on Tier ${tier}?`)
+  const question = closed ? `No tournament is open now: the next opens in ${duration(nextTournamentOpening(clock) - clock)}. ${ending ? 'End the current battle and ask for one anyway?' : mayEnd ? 'If the game is in a battle, end it and ask for one anyway?' : 'Ask for one anyway?'}`
+    : ending ? (kind === 'tournament' ? 'End the current battle and enter the tournament?' : `End the current battle and start ${what} on Tier ${tier}?`)
     : mayEnd ? (kind === 'tournament' ? `If the game is in a battle, end it and enter the tournament${ticketGems > 0 ? `, with the free ticket or one bought for up to ${ticketGems} gems` : ''}?` : `If the game is in a battle, end it and start ${what} on Tier ${tier}?`)
     : kind === 'tournament' && ticketGems > 0 ? `Enter the tournament with the free ticket, or, if it is used, buy one for up to ${ticketGems} gems?` : null;
   // Once a run is asked for, the Live screen is where it is watched.
@@ -314,9 +314,9 @@ export function Start({ onStarted, roomy = false, expect }: {
       : now.phase === 'starting' && !now.attached ? 'A capture is starting. Wait for it to reach the game.'
       // A capture that only watches (--no-stats) refuses a start: it does not drive the game.
       : now.attached && now.status && !now.driving ? 'The capture is only watching the game: it starts no battle. Stop it first.'
-      : ending && now.status?.tournament ? 'A tournament battle is in hand: it is not ended from here. Ask for the battle after it.'
-      : kind === 'tournament' && now.status?.tournament ? 'A tournament battle is in hand already.'
-      : kind === 'tournament' && catalog?.tournamentEntry !== true ? 'The tool on the Mac has not said that it can enter a tournament. Start the agent again: it builds the tool as it starts. A tournament started in the game is recorded meanwhile, with its league, heat and rank.'
+      : ending && now.status?.tournament ? 'The current battle is a tournament\'s: it is not ended from here. Ask for the battle after it.'
+      : kind === 'tournament' && now.status?.tournament ? 'The current battle is a tournament\'s already.'
+      : kind === 'tournament' && catalog?.tournamentEntry !== true ? 'The capture has not said that it can enter a tournament. Start the agent again: it builds the capture as it starts. A tournament started in the game is recorded meanwhile, with its league, heat and rank.'
       : null);
 
   // What the button starts, and with what, in one line: what is cut off where there is no room for all of it comes last.
@@ -390,7 +390,7 @@ export function Start({ onStarted, roomy = false, expect }: {
   };
   const cannotQueue = unreachable(now)
     ?? (now.attached && now.status && !now.driving ? 'The capture is only watching the game: it starts no battle, and none from the queue.'
-      : kind === 'tournament' && catalog?.tournamentEntry !== true ? 'The tool on the Mac has not said that it can enter a tournament. Start the agent again: it builds the tool as it starts.'
+      : kind === 'tournament' && catalog?.tournamentEntry !== true ? 'The capture has not said that it can enter a tournament. Start the agent again: it builds the capture as it starts.'
       : null);
   const queueBusy = data.commands.some((command) => (command.type === 'queueAdd' || command.type === 'queueEdit' || command.type === 'queueGo' || command.type === 'queueMove' || command.type === 'queueRemove') && stillWaiting(command));
 
@@ -453,19 +453,19 @@ export function Start({ onStarted, roomy = false, expect }: {
               a battle in hand", and nothing said why the buttons had changed). Said once, under the choice, since
               2026-12-28: it was over it and under it. */}
           <p className="label lead">{inHand ? 'The current battle' : 'If the game is in a battle'}</p>
-          <Segmented label="with a battle in hand" value={when} options={[{ id: 'next', label: inHand ? 'After it ends' : 'Record it first' }, { id: 'now', label: 'End it now' }]} onChange={setWhen} />
+          <Segmented label="what becomes of the current battle" value={when} options={[{ id: 'next', label: inHand ? 'After it ends' : 'Record it first' }, { id: 'now', label: 'End it now' }]} onChange={setWhen} />
           <p className="note under">{when === 'now' ? `It is ended first, as if the tower had fallen, and ${what} starts at once.`
             : inHand && plans.known ? 'It goes on to its end, and this one waits in the queue.' : `It is recorded, and ${what} starts when it ends.`}</p>
-          {earning != null && <p className="note under">The battle in hand is earning {figure(earning)} an hour. A farm earns most in its last waves, and the next one begins from the first.</p>}
+          {earning != null && <p className="note under">The current battle is earning {figure(earning)} an hour. A farm earns most in its last waves, and the next one begins from the first.</p>}
         </div>}
         <div className="rows">
           {!queueing && <Setting label="Auto-restart" hint={queued ? restartQueued : kind === 'dissonant' ? 'One Dissonant run, then usual battles on the tier' : 'Retry the tier each time a battle ends'}>
             <Switch label="auto-restart" on={restarts} disabled={queued} onChange={setAutoRestart} />
           </Setting>}
-          <Setting label="Every wave" hint={everyWave ? 'Every wave is filmed, as for a tier not yet recorded' : 'Left to the tool: lean once the tier is well recorded, a film every 50 waves'}>
+          <Setting label="Every wave" hint={everyWave ? 'Every wave is filmed, as for a tier not yet recorded' : 'Left to the capture: lean once the tier is well recorded, a film every 50 waves'}>
             <Switch label="every wave" on={everyWave} onChange={chooseEveryWave} />
           </Setting>
-          <Setting label="Game speed" hint="Set when the run starts. With the speed perk the tool goes on to the game's fastest">
+          <Setting label="Game speed" hint="Set when the run starts. With the speed perk the capture goes on to the game's fastest">
             <Stepper label="game speed" value={speed} min={0.5} max={fastestAtStart} step={0.5} onChange={setSpeed} format={speedText} />
           </Setting>
         </div>
@@ -474,7 +474,7 @@ export function Start({ onStarted, roomy = false, expect }: {
       {/* In sight at the foot of the screen, however far it is scrolled: the button, and what it starts. */}
       <div className="start-foot">
         {(queueing ? cannotQueue : reason) && <Notice>{queueing ? cannotQueue : reason}</Notice>}
-        {edited && <p className="note">Changing {battleOf(edited.start)} in the queue. The battle in hand goes on as it is.</p>}
+        {edited && <p className="note">Changing {battleOf(edited.start)} in the queue. The current battle goes on as it is.</p>}
         {data.agent?.power?.onBattery && (
           <p className="note">The Mac is on battery{data.agent.power.charge != null ? ` at ${data.agent.power.charge}%` : ''}. With its lid closed it sleeps, and the farm stands still.</p>
         )}
@@ -487,7 +487,7 @@ export function Start({ onStarted, roomy = false, expect }: {
             </>
           ) : queueing ? (
             <>
-              {queue.entries.length > 0 && <button type="button" className="button" disabled={!!cannotQueue || queueBusy || full} title={`${battleOf(stands)} is played when the battle in hand ends, before the others in the queue`} onClick={() => add(0)}>Play next</button>}
+              {queue.entries.length > 0 && <button type="button" className="button" disabled={!!cannotQueue || queueBusy || full} title={`${battleOf(stands)} is played when the current battle ends, before the others in the queue`} onClick={() => add(0)}>Play next</button>}
               <button type="button" className="button go wide" disabled={!!cannotQueue || queueBusy || full} title={full ? `The queue holds ${mostQueued} battles at the most` : `${battleOf(stands)} is played after the battles before it`} onClick={() => add()}>Add to queue</button>
             </>
           ) : plans.known && (

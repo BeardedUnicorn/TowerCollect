@@ -54,7 +54,7 @@ export function Presets({ chosen, onChoose, inHand, mayStand }: {
         {names.length === 0 ? <EmptyState compact>The game's export has not been read yet.</EmptyState> : (
           <ul className={'choices ' + key}>
             {mayStand.includes(key) && (
-              <li><button type="button" className={name === undefined ? 'chosen' : ''} aria-pressed={name === undefined} onClick={() => onChoose(key, undefined)}><i /><span>{key === 'cards' ? 'As they stand' : 'As it stands'}</span><em>{key === 'cards' ? 'as the tool leaves them' : 'no switch is made'}</em></button></li>
+              <li><button type="button" className={name === undefined ? 'chosen' : ''} aria-pressed={name === undefined} onClick={() => onChoose(key, undefined)}><i /><span>{key === 'cards' ? 'As they stand' : 'As it stands'}</span><em>{key === 'cards' ? 'as the capture leaves them' : 'no switch is made'}</em></button></li>
             )}
             {names.map((each) => (
               <li key={each}>
@@ -84,7 +84,7 @@ export function Presets({ chosen, onChoose, inHand, mayStand }: {
           : 'Set on the game\'s Workshop page as the run is started, with no battle in progress.') + ' The game may ask coins for a switch.')}
 
         <Fold held={held('upgrades')} label="Upgrades" value={without.includes('upgrades') ? 'buying is off' : upgrade}>
-          <p className="note">What the tool buys in the battle. "auto" follows the card preset.{catalog?.dissonantPresets ? ' A Dissonant run has its own for the tab it goes without, whatever is chosen here.' : ''}</p>
+          <p className="note">What the capture buys in the battle. "auto" follows the card preset.{catalog?.dissonantPresets ? ' A Dissonant run has its own for the tab it goes without, whatever is chosen here.' : ''}</p>
           <ul className="choices upgrades">
             {['auto', ...upgrades, ...(gone ? [upgrade] : [])].map((name) => (
               <li key={name}>
@@ -97,7 +97,7 @@ export function Presets({ chosen, onChoose, inHand, mayStand }: {
           </ul>
         </Fold>
 
-        <Fold held={held('does')} label="What the tool does" value={off.length === 0 ? 'all on' : off.map((row) => row.name).join(', ') + ' off'}>
+        <Fold held={held('does')} label="What the capture does" value={off.length === 0 ? 'all on' : off.map((row) => row.name).join(', ') + ' off'}>
           <div className="rows">
             {collectRows.map((row) => (
               <Setting key={row.id} label={row.label} hint={row.hint}>

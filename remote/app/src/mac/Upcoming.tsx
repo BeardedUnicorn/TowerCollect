@@ -36,7 +36,7 @@ export function Upcoming({ onStart, onSetup }: { onStart: () => void; onSetup?: 
       {!account ? (
         <Notice tone="info">
           The labs and next moves come from the game's export, and none has been read yet. The game writes one every few minutes while it is open on this Mac with External Tools Export on.
-          {onSetup && <> <button type="button" className="button small" onClick={onSetup}>See Setup</button></>}
+          {onSetup && <> <button type="button" className="button small" onClick={onSetup}>Open Permissions</button></>}
         </Notice>
       ) : now - account.exportedAt > oldMs && (
         <Notice tone="warn">The labs and next moves are as of {whenOf(account.exportedAt, now)}: the game has written no export since.</Notice>

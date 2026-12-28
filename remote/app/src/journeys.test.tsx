@@ -112,7 +112,7 @@ test('a preset chosen that is no longer on the Mac is said', () => {
 
 test('Live says for how long the tool has been built for a start, and calls the start off', () => {
   render(<App remote={remote({ ...idle, agent: { ...agent, capture: 'starting', buildingSince: Date.now() - 80_000 } })} />);
-  expect(screen.getByText(/Building the capture tool first, 1m 20s so far/)).toBeTruthy();
+  expect(screen.getByText(/Building the capture first, 1m 20s so far/)).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: "Don't start it" }));
   expect(sent.at(-1)?.[0]).toBe('stopTool');
 });
@@ -121,7 +121,7 @@ test('a battle started in place of the one in hand is given what Start shows', (
   localStorage.setItem('towercollect.without', JSON.stringify(['gems']));
   const first = render(<App remote={remote(running)} initialTab="start" />);
   // The run in hand takes gems; the battle described here is to be played without.
-  expect(screen.getByRole('button', { name: /^What the tool does/ }).textContent).toContain('Gems off');
+  expect(screen.getByRole('button', { name: /^What the capture does/ }).textContent).toContain('Gems off');
   // Asked first. (An agent too old to keep a queue is offered a start after the battle in hand too.)
   fireEvent.click(screen.getByRole('button', { name: 'End it now' }));
   fireEvent.click(screen.getByRole('button', { name: 'Start Tier 7' }));
@@ -134,7 +134,7 @@ test('a battle started in place of the one in hand is given what Start shows', (
   expect(sent.length).toBe(1);
   first.unmount();
   render(<App remote={remote(idle)} initialTab="start" />);
-  expect(screen.getByRole('button', { name: /^What the tool does/ }).textContent).toContain('Gems off');
+  expect(screen.getByRole('button', { name: /^What the capture does/ }).textContent).toContain('Gems off');
   expect(screen.getByText('for the next run')).toBeTruthy();
 });
 
@@ -182,12 +182,12 @@ test('the game speed and Pause are at hand, and the other controls are a tap awa
   // (Pausing is beside it since 2026-12-21: it is what is wanted in a hurry.)
   fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
   expect(sent).toEqual([['pause', undefined]]);
-  for (const name of ['End battle', 'Stop tool']) expect(screen.queryByRole('button', { name })).toBeNull();
+  for (const name of ['End battle', 'Stop capture']) expect(screen.queryByRole('button', { name })).toBeNull();
   unfold('More controls');
-  for (const name of ['End battle', 'Stop tool']) expect(screen.getByRole('button', { name })).toBeTruthy();
+  for (const name of ['End battle', 'Stop capture']) expect(screen.getByRole('button', { name })).toBeTruthy();
   // And so is what the battle in hand buys by and does (on Start until 2026-12-23).
   fireEvent.click(upgrade('Push'));
-  unfold(/^What the tool does/);
+  unfold(/^What the capture does/);
   fireEvent.click(screen.getByRole('switch', { name: 'collect gems' }));
   expect(sent.slice(1)).toEqual([['setUpgradePreset', { name: 'Push' }], ['setCollect', { what: 'gems', on: false }]]);
   // Of this battle alone: what Start has for the next is as it was.
@@ -198,7 +198,7 @@ test('End battle says that the tool stops, and cannot be sent twice', () => {
   const page = render(<App remote={remote(running)} />);
   unfold('More controls');
   fireEvent.click(screen.getByRole('button', { name: 'End battle' }));
-  expect(screen.getByText(/goes to its main menu and the tool stops, even with auto-restart on/)).toBeTruthy();
+  expect(screen.getByText(/goes to its main menu and the capture stops, even with auto-restart on/)).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'End the battle' }));
   expect(sent).toEqual([['endBattle', undefined]]);
   page.rerender(<App remote={remote({ ...running, commands: [command({ type: 'endBattle', state: 'running' })] })} />);

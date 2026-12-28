@@ -156,7 +156,9 @@ A line of the run's log keeps its mark (`✓ ! ✗ ◆ ✦ ▲ ⓘ ♥ ⇩`) and
 columns. Whether a line is routine (`LogLine.routine(of:)`: an upgrade bought, a card's level, the export
 kept, a film of STATS) and whether it is for the terminal alone (`LogLine.terminalOnly`: which key stops
 the run or carries it on, and the folder it writes to as it starts) are told from the line, so that a run recorded before reads the same. A test holds every message an
-app is sent to rule 2 (`MessageWordingTests`, and `wording.test.ts` in the agent).
+app is sent to rule 2 (`MessageWordingTests`, and `wording.test.ts` in the agent). Since 2026-12-28 what the two apps say of
+their own is held to rule 3 too: `remote/app/src/wording.test.ts` reads every string and every text between tags in their sources, and fails on
+the names the table keeps out. (Coins may be in hand: that is money.)
 
 ### Versions
 

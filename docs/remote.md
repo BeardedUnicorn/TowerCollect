@@ -315,7 +315,7 @@ rules' change takes effect when they are deployed (`firebase deploy --only datab
 
 **The Mac app.** The macOS build of `remote/app`: one window with the dashboard `./capture` draws,
 in full. The run shown and a list of the others; the header (of a finished run or an earlier battle with what it earned, by the history; since 2026-12-28); THIS WAVE and TOTAL ENEMIES with the run's controls
-(game speed, auto-restart, pause and resume, End battle and Stop tool, which ask first; under Upgrades, since 2026-12-25, why that
+(game speed, auto-restart, pause and resume, End battle and Stop capture, which ask first; under Upgrades, since 2026-12-25, why that
 upgrade preset is the one in use, and a Perks row with the perks it bans and ranks and how the tool's setting of them went, as the
 phone's Live has them under More controls: `upgradePresetWhy` and `perksSet` in the status, `upgradePresetPerks` in the catalog); the Overview, every view
 of the seven groups and each view's own graphs; a wave's table (`d`); LAST WAVES and EVENTS; the run's

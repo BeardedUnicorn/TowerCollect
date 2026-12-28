@@ -317,8 +317,15 @@ kbd { font: 600 12px/1 var(--mono); padding: 2px 5px; border: 1px solid var(--li
 .mac-side .preset-perks { font-size: var(--fs-1); gap: 3px; }
 .mac-side .preset-perks ul, .mac-side .preset-perks ol { gap: 3px; padding-left: 1.5em; }
 .mac-side .preset-perks li { line-height: 1.4; }
-.mac-actions { display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: 6px; padding-top: var(--s-2); border-top: 1px solid var(--line); }
+.mac-actions { display: grid; grid-template-columns: 1.3fr 1fr 1.15fr; gap: 6px; padding-top: var(--s-2); border-top: 1px solid var(--line); }
 .mac-actions .button { padding: 0 6px; min-width: 0; }
+/* (Its key does nothing while it waits, and "Resuming…" needs the room.) */
+.mac-actions .button.busy kbd { display: none; }
+/* (Three do not fit across the column of a narrow window: Pause, the one pressed most, has a row to itself there.) */
+@media (max-width: 1199px) {
+  .mac-actions { grid-template-columns: 1fr 1fr; }
+  .mac-actions > :first-child { grid-column: 1 / -1; }
+}
 /* While another run is looked at, the controls say whose they are. */
 .mac-controls.away { border-color: color-mix(in srgb, var(--live) 30%, var(--line)); }
 .mac-app .card h3.mac-controls-of { color: var(--text); gap: 6px; }
@@ -904,6 +911,7 @@ kbd { font: 600 12px/1 var(--mono); padding: 2px 5px; border: 1px solid var(--li
 .overview .legend { margin: 0; }
 .overview .card > header h3 { flex: 1; white-space: nowrap; }
 .overview-health > header h3 { flex: none; }
+.legend .hinted { cursor: help; }
 .overview .legend small { margin-left: 5px; font-size: var(--fs-1); color: var(--text-2); }
 .overview .legend b { color: var(--text); font-variant-numeric: tabular-nums; }
 .overview .overview-swatch { height: 12px; border-radius: 3px; background: color-mix(in srgb, var(--text) 16%, transparent); }

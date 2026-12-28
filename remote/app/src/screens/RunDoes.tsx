@@ -13,7 +13,7 @@ export function RunDoes() {
   if (!status) return null;
   const says = status.gems !== undefined;
   // Why they cannot be changed just now.
-  const fixed = !now.driving ? 'Watching only' : !says ? 'The tool on the Mac is too old' : null;
+  const fixed = !now.driving ? 'Watching only' : !says ? 'The capture on the Mac is too old' : null;
   const waiting = (type: string, is: (args: { name?: string; what?: string }) => boolean) => data.commands.some((command) => command.type === type && is(command.args ?? {}) && stillWaiting(command));
   const off = collectRows.filter((row) => doing(status, row.id) !== true);
   const names = data.catalog?.upgradePresets ?? [];
@@ -36,7 +36,7 @@ export function RunDoes() {
   return (
     <>
       <Fold label="Upgrades" hint={why ? why[0].toUpperCase() + why.slice(1) : undefined} value={says && status.buying === false ? 'buying is off' : status.upgradePreset ?? 'auto'}>
-        <p className="note">What the battle in hand buys, from now on. "auto" follows the card preset.</p>
+        <p className="note">What the current battle buys, from now on. "auto" follows the card preset.</p>
         <ul className="choices upgrades">
           {['auto', ...names].map((name) => (
             <li key={name}>
@@ -50,7 +50,7 @@ export function RunDoes() {
       </Fold>
       {why !== undefined && inUse && (
         <Fold label="Perks" value={perks ? counts : 'as the game has them'}
-          hint={!perks ? `${inUse} names no perks` : set ? (set.done ? (waits ? 'Set as far as the labs allow' : 'Set as the preset has them') : `Not all set: ${set.why ?? 'they could not be set'}`) : 'Not set by the tool in this run'}>
+          hint={!perks ? `${inUse} names no perks` : set ? (set.done ? (waits ? 'Set as far as the labs allow' : 'Set as the preset has them') : `Not all set: ${set.why ?? 'they could not be set'}`) : 'Not set by the capture in this run'}>
           {!perks && <p className="note">An upgrade preset may say which perks are never offered and the order Auto Pick takes them in. This one does not, so the game's are left as they are.</p>}
           {ban.length > 0 && (
             <div className="preset-perks">
@@ -66,7 +66,7 @@ export function RunDoes() {
           )}
         </Fold>
       )}
-      <Fold label="What the tool does" value={fixed ? 'locked' : off.length === 0 ? 'all on' : off.map((row) => row.name).join(', ') + ' off'}>
+      <Fold label="What the capture does" value={fixed ? 'locked' : off.length === 0 ? 'all on' : off.map((row) => row.name).join(', ') + ' off'}>
         {fixed && <p className="note">{fixed}</p>}
         <div className="rows">
           {collectRows.map((row) => (

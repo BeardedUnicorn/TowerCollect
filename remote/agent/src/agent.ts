@@ -1438,7 +1438,7 @@ export class Agent {
     const building = { id, since: Date.now() };
     this.setBuilding(building);
     const { why } = await this.machine.build();
-    // (Called off by Stop tool, or the agent has left: that has been answered.)
+    // (Called off by Stop capture, or the agent has left: that has been answered.)
     if (this.left || this.building !== building) return;
     const waited = Date.now() - building.since;
     this.setBuilding(null);
@@ -1463,7 +1463,7 @@ export class Agent {
     this.tellMac();
   }
 
-  /// Stop tool, with the capture still waiting for the build: it is not started.
+  /// Stop capture, with the capture still waiting for the build: it is not started.
   private callOff(id: string) {
     const { id: start } = this.building!;
     this.setBuilding(null);
@@ -1885,7 +1885,7 @@ export class Agent {
     return false;
   }
 
-  /// Stop tool, with the presets of a start still being set: it is not started.
+  /// Stop capture, with the presets of a start still being set: it is not started.
   private callOffReadying(id: string) {
     const { id: start } = this.readying!;
     this.readying = null;

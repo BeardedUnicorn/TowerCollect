@@ -79,7 +79,7 @@ export function offered(now: Situation, queued = false): Offered {
 
 /// What End battle asks before it is sent, for the phone and the Mac alike: what the tool then does
 /// (the player's choice of 2026-12-16: home and stop, auto-restart or not).
-export const endBattleQuestion = 'The round is over as if the tower had fallen. The game goes to its main menu and the tool stops, even with auto-restart on. A battle you asked for after this one is still started.';
+export const endBattleQuestion = 'The round is over as if the tower had fallen. The game goes to its main menu and the capture stops, even with auto-restart on. A battle you asked for after this one is still started.';
 
 export type Tone = 'good' | 'warn' | 'bad' | 'idle';
 
@@ -92,7 +92,7 @@ export function standing(data: RemoteData, now = Date.now()): { tone: Tone; text
   if (!status) return { tone: 'idle', text: now_.phase === 'starting' ? 'Starting a capture' : 'No capture running' };
   const where = status.tier != null ? `Tier ${status.tier}` + (status.wave != null ? ` · Wave ${count(status.wave)}` : '') : runWords[status.state];
   if (status.state === 'paused') return { tone: 'warn', text: 'Paused · ' + where };
-  if (status.recogniserFailing) return { tone: 'bad', text: 'Reader failing · ' + where };
+  if (status.recogniserFailing) return { tone: 'bad', text: 'Text recognition failing · ' + where };
   return { tone: 'good', text: where };
 }
 

@@ -17,7 +17,7 @@ import { runFacts } from '../mac/runs';
 /// Which battle is shown, in words: the tool says it as "run#battle", either part left out for
 /// the run and the battle in hand (with no capture, the newest run there is).
 export function scopeLabel(scope: string, history: RunSummary[], live: boolean): string {
-  if (scope === '') return live ? 'Battle in hand' : 'Newest run';
+  if (scope === '') return live ? 'Current battle' : 'Newest run';
   const [run, battle] = scope.split('#');
   const known = history.find((each) => each.id === run);
   const which = run === '' ? 'This run' : known ? when(known.started) : run;

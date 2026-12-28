@@ -90,7 +90,7 @@ describe('the labs and the tower, while the phone link is off', () => {
 });
 
 describe('a recognition outage', () => {
-  const started = (at: number, reason: string): RemoteEvent => ({ at, kind: 'relaunched', title: 'The tool was started again', reason });
+  const started = (at: number, reason: string): RemoteEvent => ({ at, kind: 'relaunched', title: 'The capture was started again', reason });
   const reading = (part: Parameters<typeof look>[0] = {}) => {
     const now = look(part);
     return { ...now, data: { ...now.data, status: { ...now.data.status!, state: 'capturing' as const, wave: 300 } } };

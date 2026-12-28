@@ -24,6 +24,9 @@ written) stays in `files.md`, beside the file.
   choice and again under it. The line over the button took two lines on the phone.
 - **[remote.md](remote.md), "The Mac app"** (the header)**.** Until 2026-12-28 the dashboard's header left out coins, coins an hour, cells and gems of
   any battle that was not the capture's own, and the arrows to another battle looked as if there was one at either end.
+- **[development.md](development.md), "How a message is worded"** (the apps' own words)**.** Until 2026-12-28 only what the agent and the capture say was
+  held to its table. The apps' own text said "Stop tool", "What the tool does", "the battle in hand", "Reader failing" and "Film every wave",
+  and a first start was sent to a Setup screen that has been Settings, Permissions since 2026-12-21.
 - **[remote.md](remote.md), "Start"** (the queue)**.** Until 2026-12-28 the queue's first battle was handed to the tool in the place of
   a battle asked for from Start that still waited there, unless the agent itself had passed that start on with the queue already
   filled. A capture started for "Tier 7 next" that found a battle in hand, with Tier 15 and Tier 7 queued after, played the battle in

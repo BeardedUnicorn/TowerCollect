@@ -29,9 +29,9 @@ export function Queue({ queue, actions, online, busy, attached, inHand = null, e
   const last = entries.length - 1;
   // What comes after the last of them: nothing, as auto-restart is off while battles are queued (since 2026-12-23).
   // (From a tournament the tool goes back to the farm it broke into, for a battle. One that is entered first of all broke into none.)
-  const after = entries.length === 0 ? `Nothing is queued: when it ends, ${inHand?.autoRestart ? 'auto-restart goes on with usual battles on its tier.' : 'the tool stops. Auto-restart is off.'}`
-    : entries[last].start.kind === 'tournament' && (inHand || last > 0) ? 'After the tournament the farm has one more battle, and the tool stops: auto-restart is off while battles are queued.'
-    : 'After the last, the tool stops: auto-restart is off while battles are queued.';
+  const after = entries.length === 0 ? `Nothing is queued: when it ends, ${inHand?.autoRestart ? 'auto-restart goes on with usual battles on its tier.' : 'the capture stops. Auto-restart is off.'}`
+    : entries[last].start.kind === 'tournament' && (inHand || last > 0) ? 'After the tournament the farm has one more battle, and the capture stops: auto-restart is off while battles are queued.'
+    : 'After the last, the capture stops: auto-restart is off while battles are queued.';
   return (
     <Panel title="Queue" aside={entries.length === 0 ? 'empty' : entries.length === 1 ? '1 battle' : `${entries.length} battles`} className="queue">
       {waiting && (
