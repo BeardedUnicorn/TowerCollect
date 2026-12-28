@@ -269,8 +269,8 @@ own in a widget's text.) "Today" is the Mac's own day, and a battle counts towar
 day it ended; the time captured leaves out any stretch of more than five minutes with nothing
 recorded. The same totals head the app's History screen, with yesterday's.
 
-**Game speed** is the one widget that reaches the game (it goes by halves to x6.5, which asked for with the speed perk gives
-the game's top; since 2026-12-27 a press from that top, x6.1, is the half beside it). Its − and + change a number on the phone and
+**Game speed** is the one widget that reaches the game (it goes by halves to x6.0 and then "top", which is asked for as x6.5
+and with the speed perk gives the game's most; since 2026-12-27 a − from that top, x6.1, is x6.0, and it has no + there). Its − and + change a number on the phone and
 nothing else; a **Set** then appears, away from both, and that alone sends the speed to the Mac, as
 the app's own does. It sends nothing for a number picked more than a minute before, on a locked
 phone, or when the run has not been heard of for fifteen minutes; and it is not offered for the lock

@@ -60,6 +60,7 @@
     <string name="widget_speed_set_to">"Set %1$s"</string>
     <string name="widget_speed_set_says">"Set the game speed to %1$s"</string>
     <string name="widget_speed_picked">"%1$s picked, not set yet. The game speed is %2$s"</string>
+    <string name="widget_speed_top">"top"</string>
     <string name="widget_speed_now">"now %1$s"</string>
     <string name="widget_speed_asked">"asked %1$s"</string>
     <string name="widget_speed_unsent">"not sent"</string>

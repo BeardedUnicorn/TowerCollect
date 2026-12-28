@@ -37,7 +37,7 @@ data class SpeedAsk(val speed: Double, val step: Step, val at: Long, val run: St
          * 2026-12-27): asked for more than it has, the game gives the most it has.
          */
         private const val LEAST = 0.5
-        private const val MOST = 6.5
+        const val MOST = 6.5
         private const val BY = 0.5
 
         /** The speed the run keeps to, where it can be told another: null otherwise, and when the Mac has not been heard of for too long. */
@@ -48,14 +48,19 @@ data class SpeedAsk(val speed: Double, val step: Step, val at: Long, val run: St
         }
 
         /**
-         * The next half up or down from a speed, or null past the last. From a speed that is no half (the top with
-         * the speed perk, x6.1) it is the half beside it: x6.0 down, x6.5 up. (A half further and rounded until
-         * 2026-12-27: down from x6.1 was x5.5.)
+         * The next half up or down from a speed, or null past the last. A speed that is no half is the game's top
+         * (x6.1 with the speed perk): down from it is the half under it, x6.0, and there is nothing over it. (A half
+         * further and rounded until 2026-12-27: down from x6.1 was x5.5, and up x6.5.)
          */
         fun next(speed: Double, up: Boolean): Double? {
-            val next = if (up) Math.floor(speed / BY) * BY + BY else Math.ceil(speed / BY) * BY - BY
+            val halves = speed / BY
+            if (up && Math.abs(halves - Math.rint(halves)) > 0.02) return null
+            val next = if (up) Math.rint(halves) * BY + BY else Math.ceil(halves - 0.02) * BY - BY
             return next.takeIf { it in LEAST..MOST }
         }
+
+        /** Whether a speed picked asks for the game's top: more than it has by halves. */
+        fun isTop(speed: Double) = speed > MOST - 0.01
 
         /** What is asked for after a tap of − or +: null when that comes back to the speed there is. */
         fun pressed(ask: SpeedAsk?, up: Boolean, summary: JSONObject?, now: Long): SpeedAsk? {

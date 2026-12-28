@@ -89,7 +89,7 @@ written) stays in `files.md`, beside the file.
   after the line to the agent was lost and found; a History filter kept from before went on hiding runs behind a kind, a tier or a
   card preset no run had any more (the Mac let go of a tier alone); the dashboard's p and u asked for a pause or a resume whatever
   the run was doing; the presets' editor showed nothing of `"tournament": true`; the phone's Game speed widget stepped from x6.1 to
-  x5.5, and on up to x10.
+  x5.5, and on up to x10; put right the same day, it still wrote the top asked for as x6.5, and offered a + at x6.1.
 - **[driving.md](driving.md)** (a start from the app; a stop)**.** Until 2026-12-27 a capture started by the agent just after it had
   set the start's card or Workshop preset read the preset before from the export, for up to five minutes. A battle's last pass of
   STATS, read after the next battle had been told, was shown as that battle's first; a battle picked in a long run still being

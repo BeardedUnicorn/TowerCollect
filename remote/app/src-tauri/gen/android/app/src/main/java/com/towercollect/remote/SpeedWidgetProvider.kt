@@ -79,6 +79,12 @@ class SpeedWidgetProvider : AppWidgetProvider() {
 
         fun text(speed: Double): String = String.format(Locale.US, "x%.1f", speed)
 
+        /**
+         * A speed picked or asked for, as the widget writes it: "top" for the one past x6.0, as the app's Live screen
+         * has it (since 2026-12-27; it read x6.5, a speed the game does not have).
+         */
+        private fun asked(context: Context, speed: Double): String = if (SpeedAsk.isTop(speed)) context.getString(R.string.widget_speed_top) else text(speed)
+
         /** Behind a lock, whoever holds the phone may not be its owner. */
         private fun isLocked(context: Context) = context.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true
 
@@ -147,7 +153,7 @@ class SpeedWidgetProvider : AppWidgetProvider() {
             val changeable = steering.allowed && SpeedAsk.changeable(summary, now) != null
             views.setInt(android.R.id.background, "setBackgroundResource", standing.background)
 
-            val figure = text(picked?.speed ?: speed)
+            val figure = picked?.let { asked(context, it.speed) } ?: text(speed)
             val size = if (tall) (if (height >= 200 && width >= 232) 44f else if (width < 232) 25f else 36f) else if (roomy) 30f else if (width >= 264) 27f else 22f
             RunWidgetProvider.show(views, R.id.speed_figure, art.figure(figure, size, if (old) R.color.idle else R.color.text),
                 if (picked == null) says(context, figure) else context.getString(R.string.widget_speed_picked, figure, text(speed)))
@@ -156,7 +162,7 @@ class SpeedWidgetProvider : AppWidgetProvider() {
             // is sent in the place of a Set that has that room.
             val note = when (ask?.step) {
                 SpeedAsk.Step.PICKED -> context.getString(R.string.widget_speed_now, text(speed))
-                SpeedAsk.Step.SENDING, SpeedAsk.Step.SENT -> context.getString(R.string.widget_speed_asked, text(ask.speed))
+                SpeedAsk.Step.SENDING, SpeedAsk.Step.SENT -> context.getString(R.string.widget_speed_asked, asked(context, ask.speed))
                 SpeedAsk.Step.UNSENT -> context.getString(R.string.widget_speed_unsent)
                 SpeedAsk.Step.REFUSED -> context.getString(R.string.widget_speed_refused)
                 null -> null
@@ -200,10 +206,10 @@ class SpeedWidgetProvider : AppWidgetProvider() {
             views.setTextColor(R.id.speed_where, if (why != null && !tall) because else ContextCompat.getColor(context, standing.color))
             RunWidgetProvider.visible(views, R.id.speed_where, !brief && under.isNotEmpty())
 
-            val set = if (picked == null) context.getString(R.string.widget_speed_set) else if (tall) context.getString(R.string.widget_speed_set_to, text(picked.speed)) else context.getString(R.string.widget_speed_set)
+            val set = if (picked == null) context.getString(R.string.widget_speed_set) else if (tall) context.getString(R.string.widget_speed_set_to, asked(context, picked.speed)) else context.getString(R.string.widget_speed_set)
             val says = if (picked != null) set else below?.replaceFirstChar { it.uppercase() } ?: why?.takeIf { tall && !instead } ?: set
             views.setTextViewText(R.id.speed_set, says)
-            views.setContentDescription(R.id.speed_set, if (picked == null) says else context.getString(R.string.widget_speed_set_says, text(picked.speed)))
+            views.setContentDescription(R.id.speed_set, if (picked == null) says else context.getString(R.string.widget_speed_set_says, asked(context, picked.speed)))
             views.setTextColor(R.id.speed_set, if (picked == null && why != null && !instead) because else ContextCompat.getColor(context, if (picked != null) R.color.ink else if (failed) R.color.bad else if (below != null) R.color.muted else R.color.idle))
             views.setInt(R.id.speed_set, "setBackgroundResource", if (picked != null) R.drawable.widget_set else R.drawable.widget_set_off)
             if (tall) {
