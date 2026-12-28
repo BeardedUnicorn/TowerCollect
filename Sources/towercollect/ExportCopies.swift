@@ -205,6 +205,14 @@ private func report(_ outcome: ExportCopyOutcome, why: ExportCopyReason, battle:
         }
     case .unchanged(let file, let age):
         recordEvent("exportUnchanged", ["why": why.rawValue, "battle": battle, "file": file, "ageSeconds": age])
+        // A battle begun by RETRY has the cards of the one before, and the copy kept at its end seconds ago says
+        // them: noted for this battle too. (Nothing was, the bytes being the same, and the cards had been let go
+        // as the battle began: for up to five minutes Demon Mode was not known to be in the preset or not, and a
+        // lean farm filmed every wave until the game's next export. Until 2026-12-27.)
+        if why == .start, case .asBefore = cards, let export = readGameExport("\(outDir)/\(file)") {
+            noteCardsInUse(export, ageSeconds: age)
+            if age <= Int(exportStaleAfter) { driver.cardSwap.note(export, catalog: cardCatalog) }
+        }
     case .missing(let first):
         guard first else { return }
         print(timePrefix(stamp()) + warning("The game's export was not found: no copies of it are kept until it is."))

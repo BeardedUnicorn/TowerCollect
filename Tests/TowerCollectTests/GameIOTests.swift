@@ -720,6 +720,32 @@ extension SharedStateTests {
         #expect(first { _ in }?.purpose == .retry)
     }
 
+    // A tool started again while it read a battle's end finds the end box under ROUND STATS, or under its perk list.
+    // Nothing closed ROUND STATS here, and a battle was waited for under it for ten minutes.
+    @Test func aPopUpOverTheBoxABattleEndedOnIsClosedAndTheBoxIsThenLeftByRetry() throws {
+        let was = options
+        defer { options = was; recogniser.replace() }
+        var given = Options()
+        (given.autoRestart, given.stats) = (true, true)
+        options = given
+        let over = look([("ROUND STATS", 0.5, 0.166), ("Battle Report", 0.3, 0.25)]), box = ended, panel = try screen("upgrade-panel-attack.png")
+        // (What the game shows, for the recogniser's stand-in and the game's alike.)
+        final class Stage: @unchecked Sendable { var at = 0 }
+        let stage = Stage()
+        recogniser.replace { image, region, level, onCPU in
+            image.width > 1 ? try recogniserWords(image, region: region, level: level, onCPU: onCPU) : stage.at == 0 ? over.words : box.words
+        }
+        let game = ScriptedGame { tap in
+            if tap?.purpose == .close, stage.at == 0 { stage.at = 1 }
+            if tap?.purpose == .retry, stage.at == 1 { stage.at = 2 }
+            return stage.at == 0 ? over : stage.at == 1 ? box : panel
+        }
+        let taps = withScriptedGame(game) { pauseAtOnce(app: "The Tower", folder: "", foreground: false) }.taps
+        #expect(taps.first?.purpose == .close)
+        #expect(taps.dropFirst().first?.purpose == .retry)
+        #expect(stage.at == 2)
+    }
+
     // The speed control is under the modal a stopped capture leaves open, or under a pop-up: no less a battle in hand.
     @Test func aBattleFoundUnderItsModalOrAPopUpHasTheOneAskedForQueuedBehindIt() {
         let (was, next, gems, end) = (options, driver.nextTier, driver.nextTournament, driver.endForStart)

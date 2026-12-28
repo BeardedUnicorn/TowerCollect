@@ -126,6 +126,10 @@ extension SharedStateTests {
         @Test func aTournamentStartIsQueuedForTheFarmsEnd() {
             let (optionsBefore, nextBefore, tournamentBefore, farmBefore) = (options, driver.nextTier, driver.nextTournament, driver.farmAfterTournament)
             defer { (options, driver.nextTier, driver.nextTournament, driver.farmAfterTournament) = (optionsBefore, nextBefore, tournamentBefore, farmBefore) }
+            // (Plugged in, whatever the Mac the tests run on has: a tournament is not entered on a low battery.)
+            let powerBefore = powerInATest
+            defer { powerInATest = powerBefore }
+            powerInATest = PowerState(charge: nil, onBattery: false)
             options = Options()
             options.stats = true
             driver.nextTournament = nil
@@ -156,6 +160,10 @@ extension SharedStateTests {
             (driver.nextTier, driver.nextTournament, driver.farmAfterTournament, driver.endForStart) = (nil, nil, nil, false)
             (driver.nextKind, driver.nextSpeed) = (nil, nil)
             (driver.nextPreset, driver.presetAsked) = (nil, nil)
+            // (Plugged in, whatever the Mac the tests run on has.)
+            let powerBefore = powerInATest
+            defer { powerInATest = powerBefore }
+            powerInATest = PowerState(charge: nil, onBattery: false)
             body()
         }
 

@@ -66,6 +66,11 @@ written) stays in `files.md`, beside the file.
   capture had its new perks set and its old list bought by, and one added and named for a battle of the queue was refused. The
   editor refused an upgrade named as the SDK names it ("Defense Percent"), which the tool takes.
 
+- **[driving.md](driving.md), "Auto-start" and "Auto-restart"** (a start over an end box)**.** Until 2026-12-27 a tool started over the
+  box a battle ended on with its perk list open took it for a battle under a pop-up, closed the list in the set-up, found no speed
+  and ended the run; with ROUND STATS open it waited ten minutes for a battle. After RETRY the cards of the new battle were not
+  known until the game's next export, up to five minutes: a lean farm filmed every wave meanwhile.
+
 ## 2026-12-26
 
 - **[driving.md](driving.md), "Second Wind and Demon Mode".** Until 2026-12-26 nothing pressed Missile Barrage: its green button was

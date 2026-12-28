@@ -41,7 +41,11 @@ struct PowerState: Sendable, Equatable {
 }
 
 /// The power as the driver decides by it: the Mac's, or what a test's game is played on.
-var drivingPower: PowerState { scriptedGame?.power ?? PowerState.now }
+var drivingPower: PowerState { scriptedGame?.power ?? powerInATest ?? PowerState.now }
+
+/// The power a test that plays no game decides by, in place of the Mac's it runs on. (Three tests of a tournament's
+/// start asked the Mac's own battery, and failed on the evening of 2026-12-27 for a Mac at 12%.)
+nonisolated(unsafe) var powerInATest: PowerState? = nil
 
 /// Says when the battery gets low: once at each level, and again only after the Mac was plugged in.
 struct BatteryWatch: Sendable {
