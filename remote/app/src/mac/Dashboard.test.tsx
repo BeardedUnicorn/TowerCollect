@@ -123,11 +123,25 @@ describe('the Mac app\'s dashboard', () => {
     expect(steps).toEqual(['battleBefore', 'home']);
   });
 
-  it('pauses and resumes by the commands the phone sends', () => {
+  it('pauses and resumes by the commands the phone sends, where the buttons would', () => {
+    const sent = (given: Remote) => (given.actions.send as ReturnType<typeof vi.fn>).mock.calls.map((call) => call[0]);
+    const running = capturing();
+    const view = render(<RemoteContext.Provider value={running}><Dashboard data={data()} viewer={nobody} /></RemoteContext.Provider>);
+    // Running: p pauses, and u, with nothing paused, asks nothing. (It asked, and was refused, until 2026-12-27.)
+    act(() => { fireEvent.keyDown(window, { key: 'u' }); });
+    act(() => { fireEvent.keyDown(window, { key: 'p' }); });
+    expect(sent(running)).toEqual(['pause']);
+    const paused = capturing({ state: 'paused' });
+    view.rerender(<RemoteContext.Provider value={paused}><Dashboard data={data()} viewer={nobody} /></RemoteContext.Provider>);
+    act(() => { fireEvent.keyDown(window, { key: 'p' }); });
+    act(() => { fireEvent.keyDown(window, { key: 'u' }); });
+    expect(sent(paused)).toEqual(['resume']);
+    view.unmount();
+    // With no capture neither key asks anything.
     const { given } = drawn();
     act(() => { fireEvent.keyDown(window, { key: 'p' }); });
     act(() => { fireEvent.keyDown(window, { key: 'u' }); });
-    expect((given.actions.send as ReturnType<typeof vi.fn>).mock.calls.map((call) => call[0])).toEqual(['pause', 'resume']);
+    expect(sent(given)).toEqual([]);
   });
 
   it('has the logs in tabs, which l goes through, and a filter of the one showing', () => {

@@ -57,6 +57,19 @@ export function filterChoices(history: RunSummary[]): { kinds: Array<Kind['kind'
   };
 }
 
+/// A filter as it can be chosen now: a tier, a kind or a card preset that no run has any more is let go of, for the
+/// list of them has no such choice to show, or to take back. (The Mac let go of a tier alone, and the phone of nothing,
+/// until 2026-12-27: a filter kept from before went on hiding runs behind a choice that was not there.) With no run
+/// read yet nothing is known to be gone.
+export function filterAsOffered(filter: RunFilter, history: RunSummary[]): RunFilter {
+  if (history.length === 0) return filter;
+  const { kinds, tiers, cards } = filterChoices(history);
+  const kind = filter.kind != null && !kinds.includes(filter.kind) ? null : filter.kind;
+  const tier = filter.tier != null && !tiers.includes(filter.tier) ? null : filter.tier;
+  const named = filter.cards != null && !cards.includes(filter.cards) ? null : filter.cards;
+  return kind === filter.kind && tier === filter.tier && named === filter.cards ? filter : { ...filter, kind, tier, cards: named };
+}
+
 /// The runs kept to, in the order asked for. A run is of a stretch of days when any of it was in them. The most of
 /// something stands first, and a run it is not known of last; of two alike the newer.
 export function filterRuns(history: RunSummary[], filter: RunFilter, now = Date.now()): RunSummary[] {

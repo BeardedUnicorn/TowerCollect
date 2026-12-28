@@ -87,6 +87,11 @@ export function useMacRemote(connection: MacConnection): { remote: Remote; mac: 
     refusedHere.current = refusedHere.current.filter((command) => command.createdAt > Date.now() - 120_000);
     return refusedHere.current.length === 0 ? commands : [...refusedHere.current, ...commands].sort((a, b) => b.createdAt - a.createdAt).slice(0, 30);
   };
+  /// The agent tells all of its log as the line to it comes up, and every event it keeps: both again when the line
+  /// is lost and found (a message that failed closes it). What is told then is what was had, and takes its place.
+  /// (Added to it until 2026-12-27: the log and the events stood twice, and what happened meanwhile was counted so.)
+  const logIsWhole = useRef(true);
+  const eventsHad = useRef(new Set<string>());
   const [data, setData] = useState<RemoteData>({ ...emptyData, access: 'ok' });
   const [mac, setMac] = useState<MacData>({ link: connection.state, agent: null, frames: emptyFrames, log: [], agentLog: [], events: [] });
 
@@ -96,6 +101,7 @@ export function useMacRemote(connection: MacConnection): { remote: Remote; mac: 
       connection.onState((link) => {
         // What was last heard stays on the screen while the agent is looked for again (the window
         // says it is not reached); the tool's next hello starts the frames and the log afresh.
+        if (link.up) logIsWhole.current = true;
         setMac((before) => ({ ...before, link }));
         patch({ connected: link.up });
       }),
@@ -120,14 +126,22 @@ export function useMacRemote(connection: MacConnection): { remote: Remote; mac: 
           .slice(0, 30)),
       })),
       connection.onFrame((frame) => setMac((before) => ({ ...before, ...takeFrame(before.frames, before.log, frame) }))),
-      connection.added(branch.events, (_key, value) => setMac((before) => {
-        const events = before.events.concat([value as RemoteEvent]);
-        return { ...before, events: events.length > 100 ? events.slice(events.length - 100) : events };
-      })),
-      connection.onAgentLog((lines) => setMac((before) => {
-        const all = before.agentLog.concat(lines);
-        return { ...before, agentLog: all.length > agentLogKept ? all.slice(all.length - agentLogKept) : all };
-      })),
+      connection.added(branch.events, (key, value) => {
+        if (eventsHad.current.has(key)) return;
+        eventsHad.current.add(key);
+        setMac((before) => {
+          const events = before.events.concat([value as RemoteEvent]);
+          return { ...before, events: events.length > 100 ? events.slice(events.length - 100) : events };
+        });
+      }),
+      connection.onAgentLog((lines) => {
+        const whole = logIsWhole.current;
+        logIsWhole.current = false;
+        setMac((before) => {
+          const all = whole ? lines : before.agentLog.concat(lines);
+          return { ...before, agentLog: all.length > agentLogKept ? all.slice(all.length - agentLogKept) : all };
+        });
+      }),
     ];
     // The dashboard is wanted: the tool sends its frames from here on (and again after a new hello).
     connection.viewer({ type: 'ready', v: dashboardProtocolVersion });
