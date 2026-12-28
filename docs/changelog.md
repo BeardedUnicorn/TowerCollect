@@ -85,6 +85,16 @@ written) stays in `files.md`, beside the file.
   buying that was other than the capture's as a command of its own, before the start: they stood though the start was then refused
   (a preset that would not be set), and a capture that had said nothing of itself yet was sent none.
 
+- **[remote.md](remote.md), "The Mac app" and "The phone"** (smaller things)**.** Until 2026-12-27: the Mac's log and events stood twice
+  after the line to the agent was lost and found; a History filter kept from before went on hiding runs behind a kind, a tier or a
+  card preset no run had any more (the Mac let go of a tier alone); the dashboard's p and u asked for a pause or a resume whatever
+  the run was doing; the presets' editor showed nothing of `"tournament": true`; the phone's Game speed widget stepped from x6.1 to
+  x5.5, and on up to x10.
+- **[driving.md](driving.md)** (a start from the app; a stop)**.** Until 2026-12-27 a capture started by the agent just after it had
+  set the start's card or Workshop preset read the preset before from the export, for up to five minutes. A battle's last pass of
+  STATS, read after the next battle had been told, was shown as that battle's first; a battle picked in a long run still being
+  read back was let go of. A stop during a visit to the upgrades left the game paused and said nothing of it.
+
 ## 2026-12-26
 
 - **[driving.md](driving.md), "Second Wind and Demon Mode".** Until 2026-12-26 nothing pressed Missile Barrage: its green button was
