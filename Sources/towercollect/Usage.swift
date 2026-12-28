@@ -139,7 +139,10 @@ any app. docs/driving.md has the whole of it.
   --observe              Drive nothing: the run goes through every step and sends the game no
                          tap. Each one it would make is written to taps.jsonl as not sent. The
                          game does not answer a tap it did not get, so this shows what the tool
-                         would do first on each screen it meets, not a battle played.
+                         would do first on each screen it meets, not a battle played. Its
+                         set-up cannot open the Wave Info panel and ends the run: to watch a
+                         battle from its screen, add --no-setup. With an agent running it is
+                         told to it as a capture is: add --no-remote to keep it to itself.
   --no-stats             Do not drive the game: click nothing, and read the Wave Info panel as you
                          leave it open (add --every-wave for a row every wave). Options that work
                          the game (--speed, --gems, --upgrades, --auto-start and the like) are
@@ -159,7 +162,8 @@ any app. docs/driving.md has the whole of it.
                          STATS, turns it over the list and back, and says how far the list went.
   --speed <n>            The game speed set after a battle's set-up (default 5.0). When waves keep
                          ending before their STATS film and WAVE INFO are done, the tool lowers
-                         it a step by itself, never under x1. At x5.0 it goes to x6.0 once the
+                         it a step by itself, never under x1. At x5.0 it goes to the game's top
+                         (x6.0 and the last click after it: x6.1 on 2026-12-27) once the
                          battle has the Increase Max Game Speed perk; from then on a wave
                          there is no time for goes by unread, and the speed is kept.
   --no-setup             Skip the set-up at the start (the pause, the first reads of WAVE INFO,
@@ -186,7 +190,7 @@ any app. docs/driving.md has the whole of it.
                          records it and starts the battle asked for when it ends; "now" ends
                          it first. A tournament battle in hand is never ended.
   --keep-speed           Keep the game at the speed it is found at, not at --speed's. Once
-                         the battle has the Increase Max Game Speed perk it goes to x6.0 all
+                         the battle has the Increase Max Game Speed perk it goes to the top all
                          the same, unless the phone has asked for a speed since.
   --auto-restart         When a battle ends, click RETRY on its GAME STATS box,
                          set the new battle up, and carry on recording in the same folder. The
