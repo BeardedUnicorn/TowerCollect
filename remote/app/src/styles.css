@@ -345,8 +345,9 @@ button.setting { width: 100%; text-align: left; }
 /* (What scrolls under it is not seen again below it.) */
 .start-foot::after { content: ''; position: absolute; top: 100%; left: -2px; right: -2px; height: 48px; background: var(--canvas); }
 .start-side { position: relative; z-index: 4; }
-.start-buttons { display: flex; gap: var(--s-2); }
-.start-buttons .wide { flex: 1; width: auto; min-height: 46px; }
+/* (With large text on the phone the two do not fit side by side: the second went off the edge until 2026-12-28.) */
+.start-buttons { display: flex; flex-wrap: wrap; gap: var(--s-2); }
+.start-buttons .wide { flex: 1 0 auto; width: auto; max-width: 100%; min-height: 46px; }
 .start-buttons > .button { white-space: nowrap; }
 /* One line, at every width: it took a second on the phone, over what is being chosen. */
 .start-summary { overflow: hidden; text-align: center; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-1); color: var(--text-2); }
@@ -570,6 +571,12 @@ button.setting { width: 100%; text-align: left; }
 [data-text='largest'] .hex { width: 104px; height: 116px; }
 [data-text='largest'] .hex.large { width: 150px; height: 166px; }
 [data-text='largest'] .hero-main { flex-wrap: wrap; }
+/* (Until 2026-12-28 the second of two buttons, Stop among them, went off the edge.) */
+[data-text='largest'] .pair { grid-template-columns: minmax(0, 1fr); }
+/* (And what a fold stands at has a line of its own, whole.) */
+[data-text='largest'] .fold > .setting { flex-wrap: wrap; }
+[data-text='largest'] .fold > .setting > div:first-child { flex-basis: 100%; }
+[data-text='largest'] .fold > .setting .value { max-width: 100%; }
 [data-text='largest'] .totals-card > div { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 2px; }
 [data-text='largest'] .totals-card > div > :first-child { grid-column: 1 / -1; }
 [data-text='largest'] .totals-card > div > span:first-child:empty { display: none; }

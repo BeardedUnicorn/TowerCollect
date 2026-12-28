@@ -22,6 +22,8 @@ written) stays in `files.md`, beside the file.
 - **[remote.md](remote.md), "What the app does"** (Start)**.** Until 2026-12-28 the kinds of start were three rows on the phone, each with a word on
   it, and what becomes of the current battle was under the button on the first screen, there and in a small window on the Mac. It was said over the
   choice and again under it. The line over the button took two lines on the phone.
+- **[remote.md](remote.md), "What the app does"** (large text)**.** Until 2026-12-28, with the phone's text at its largest, the second of two buttons
+  side by side (Add to queue on Start, Stop on Live) went off the edge of the screen. They stand under each other there.
 - **[remote.md](remote.md), "The Mac app"** (the header)**.** Until 2026-12-28 the dashboard's header left out coins, coins an hour, cells and gems of
   any battle that was not the capture's own, and the arrows to another battle looked as if there was one at either end.
 - **[development.md](development.md), "How a message is worded"** (the apps' own words)**.** Until 2026-12-28 only what the agent and the capture say was
