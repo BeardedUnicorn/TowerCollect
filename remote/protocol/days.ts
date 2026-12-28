@@ -95,7 +95,28 @@ export function earnedBy(battle: BattleSummary, standing: Standing = {}): Earned
   // Each point of the course at its moment: so many seconds of the game's clock from the start.
   // (Not past the end: the clock stands while the game is paused, and a moment cannot be later
   // than the battle was seen to be.)
-  const moment = (seconds: number) => Math.min(end, Math.max(began, began + seconds * 1000));
+  //
+  // It stands while the Mac sleeps too: over a sleep of 17,793 seconds on 2026-12-22 (05:51 to 10:48) the game's
+  // Real Time went from 17,033.27 to 17,033.67. A point after such a stretch is that much later by the wall clock.
+  // The stretches with nothing recorded (`gaps`) are of two kinds, the Mac asleep and the tool stopped, and through
+  // the second the game went on: which is which is told by the clock itself, for a battle is as much longer on the
+  // wall than by the game as its clock stood. (Counted straight on until 2026-12-27: a battle from 22:00 with the
+  // Mac asleep from 23:00 to 07:00 had the coins of its last hours laid on the hours after 23:00, and on two days.)
+  const stood: Array<[number, number]> = [];
+  if (ran != null && ran > 0 && ran <= longestBattleMs) {
+    let slack = end - began - ran;
+    for (const [from, to] of [...(battle.gaps ?? [])].filter(([from, to]) => to > from && from >= began && to <= end).sort((a, b) => a[0] - b[0])) {
+      // (A minute's leave: the clock is read some seconds before the end, and each gap is counted from the last row.)
+      if (to - from > slack + 60_000) continue;
+      stood.push([from, to]);
+      slack -= to - from;
+    }
+  }
+  const moment = (seconds: number) => {
+    let at = began + seconds * 1000;
+    for (const [from, to] of stood) if (at >= from) at += to - from;
+    return Math.min(end, Math.max(began, at));
+  };
   const grown = (figure: (point: ReadonlyArray<number | undefined>) => number | undefined, final: number): Growth | null => {
     const points = course.map((point) => [moment(point[2]), figure(point)] as const)
       .filter((point): point is readonly [number, number] => typeof point[1] === 'number' && Number.isFinite(point[1]));
@@ -108,9 +129,22 @@ export function earnedBy(battle: BattleSummary, standing: Standing = {}): Earned
     }
     const before = growth[growth.length - 1];
     if (final > before[1] || end > before[0]) growth.push([Math.max(end, before[0]), Math.max(final, before[1])]);
-    return growth;
+    return level(growth);
   };
-  const evenly = (final: number): Growth => (final > 0 ? [[began, 0], [end, final]] : []);
+  // Nothing is earned while the clock stands: across each such stretch the amount is level, at what it had come to
+  // by the game's own time. (Left as a straight line from the point before the sleep to the one after, the sleep's
+  // hours had a share of what the waking hours earned.)
+  const level = (growth: Growth): Growth => {
+    if (stood.length === 0 || growth.length === 0) return growth;
+    const stoodBefore = (at: number) => stood.reduce((sum, [from, to]) => sum + (at >= to ? to - from : 0), 0);
+    const pressed: Growth = growth.map(([at, value]) => [at - stoodBefore(at), value]);
+    const knots = stood.flatMap(([from, to]): Growth => {
+      const value = by(pressed, from - stoodBefore(from));
+      return [[from, value], [to, value]];
+    });
+    return [...growth, ...knots].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  };
+  const evenly = (final: number): Growth => (final > 0 ? level([[began, 0], [end, final]]) : []);
   const cellsGrown = cells > 0 ? grown((point) => point[3], cells) : null;
   return {
     began, end,

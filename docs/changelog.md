@@ -76,6 +76,11 @@ written) stays in `files.md`, beside the file.
   skip had half its enemies, and the figures a wave came out about a sixth low. A run opened from History began a battle only at
   a lower wave or another tier, where History also goes by the rows' own count: the two battles of 2026-12-16 13:21 were one there.
 
+- **[remote.md](remote.md), "All time"** (the runs by the day)**.** Until 2026-12-27 a battle's coins were laid on the wall clock by the
+  game's own seconds counted straight on from its start, and drawn straight from one point of its course to the next. The game's
+  clock stands while the Mac sleeps: a battle from 22:00 with the Mac asleep from 23:00 to 07:00 had the coins of its last hours on
+  the hours after 23:00, some on each of the two days, and the hours of the sleep had a share of the rest.
+
 ## 2026-12-26
 
 - **[driving.md](driving.md), "Second Wind and Demon Mode".** Until 2026-12-26 nothing pressed Missile Barrage: its green button was
