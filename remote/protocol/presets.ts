@@ -17,7 +17,8 @@ export interface PresetsRead {
   perks?: string[];
   /// How many of them the labs let be banned and ranked, by the newest export kept with a run.
   perkSlots?: { ban: number; rank: number };
-  /// A capture is running: it goes on with the presets it was started with, and no past battle is played again beside it.
+  /// A capture is running: it takes the presets up at its next battle (since 2026-12-27; until then it went on with
+  /// those it was started with), and no past battle is played again beside it.
   capturing: boolean;
 }
 

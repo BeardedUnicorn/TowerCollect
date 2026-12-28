@@ -184,6 +184,8 @@ func takePreset(_ name: String) -> DriverOutcome {
             return .failed("Upgrades cannot be bought: \(error)")
         }
     }
+    // (One that is not among those read may have been saved since: the file is read again before it is refused.)
+    if !upgradesAskedAuto(name), !upgrades.presets.keys.contains(where: { presetNameKey($0) == presetNameKey(name) }) { upgrades.readPresetsAgain() }
     let kept = keepPresetAsked(name, presets: Array(upgrades.presets.keys))
     guard kept.done else { return kept }
     upgrades.asked = name

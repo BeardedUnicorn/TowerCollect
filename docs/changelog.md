@@ -61,6 +61,11 @@ written) stays in `files.md`, beside the file.
   the queue still until Continue, and had nothing put back that had been switched in it. Every start of the agent told again of each
   idle lab slot, of the speed-ups ending within the hour and of an idle tower: only what was told of the tournament was kept.
 
+- **[remote.md](remote.md), "Upgrade presets".** Until 2026-12-27 a capture read the presets once, as it started, and bought by those
+  to its end, while it read their perks and a Dissonant run's cards from the file before every battle: a preset changed during a
+  capture had its new perks set and its old list bought by, and one added and named for a battle of the queue was refused. The
+  editor refused an upgrade named as the SDK names it ("Defense Percent"), which the tool takes.
+
 ## 2026-12-26
 
 - **[driving.md](driving.md), "Second Wind and Demon Mode".** Until 2026-12-26 nothing pressed Missile Barrage: its green button was

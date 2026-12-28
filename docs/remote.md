@@ -349,7 +349,7 @@ dragged into place, with a line where the slots of today's labs end (by the newe
 editor does not know (the cards of a Dissonant run, a card swapped after Demon Mode, notes) is said and written back as it was.
 - **Save** has the tool read the whole new file first (`--upgrades-plan`, which taps nothing). What it refuses is not saved, and its reason stands at the entry it
   is about. The file as it was goes to `out/presets-backup/`, and the new one takes its place in one step. A file changed by
-  something else since it was opened is not written over: it is read again, or left. A capture that is running goes on with the presets it started with.
+  something else since it was opened is not written over: it is read again, or left. A capture that is running takes the saved presets up at its next battle (since 2026-12-27), as it does their perks and a Dissonant run's cards; the battle in hand is bought for as it was.
 - **Try on a past battle** plays the list as it stands on a battle that was kept (`--upgrades-replay`, which taps nothing), and sets the levels it would have
   gained beside those the battle did. Not while a capture runs.
 

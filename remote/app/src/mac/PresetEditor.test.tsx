@@ -187,11 +187,12 @@ describe('the editor', () => {
     expect(first).toHaveProperty('value', '149');
   });
 
-  it('tells a player with a capture running that it keeps the presets it has', async () => {
+  it('tells a player with a capture running that its next battle takes the presets up', async () => {
     render(<Editor desk={aDesk()} capturing />);
     fireEvent.click(await screen.findByRole('button', { name: 'Rush' }));
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-    expect(await screen.findByText(/goes on with the presets it was started with/)).toBeTruthy();
+    // (Until 2026-12-27 it went on with those it was started with, and said so.)
+    expect(await screen.findByText(/takes these up at its next battle: the battle in hand is bought for as it was/)).toBeTruthy();
     expect(screen.getByText(/played again once it has ended/)).toBeTruthy();
   });
 });

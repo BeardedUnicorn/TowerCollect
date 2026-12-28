@@ -241,7 +241,10 @@ func cardUpgrade(_ card: UpgradeCard, tab: UpgradeTab, table: UpgradeTable) -> U
 /// The tool's in-run upgrades for the run. It belongs to the thread that works the game.
 final class UpgradeState: @unchecked Sendable {
     let table: UpgradeTable
-    let presets: [String: UpgradePreset]
+    private(set) var presets: [String: UpgradePreset]
+    /// The file the presets were read from, and when it was last written as they were: read again when it has been
+    /// written since (`readPresetsAgain`). None for presets given outright (a test's).
+    var presetsFile: (path: String, writtenAt: Date?)? = nil
     /// What --upgrades asked for: a preset's name, or "auto". (The phone may ask for another
     /// during the run: RemoteCommands.swift.)
     var asked: String
@@ -306,6 +309,29 @@ final class UpgradeState: @unchecked Sendable {
         choose(from: export, announce: false)
     }
 
+    /// Reads the presets file again where it has been written since it was read: at each battle's start, and when a
+    /// preset is asked for that is not among those read. True when it was read. A file the tool cannot take (the Mac
+    /// app's editor has each read through before it is saved, a text editor does not) leaves the presets as they
+    /// were, and says so.
+    ///
+    /// Until 2026-12-27 the presets were read once, as the run started, and the Mac app said so. But the perks and a
+    /// Dissonant run's cards were read from the file before every battle (PerkLoadout.swift, CardLoadout.swift): a
+    /// preset changed during a capture had its new perks set and its old list bought by, and one added and named for
+    /// a battle of the queue was refused ("There is no upgrade preset named …") with nobody told.
+    @discardableResult
+    func readPresetsAgain() -> Bool {
+        guard let file = presetsFile, let written = modifiedAt(file.path), written != file.writtenAt else { return false }
+        presetsFile?.writtenAt = written
+        do {
+            presets = try loadPresets(file.path, table: table)
+            print(timePrefix(stamp()) + paint("Upgrades: the presets were read again, as they were saved during the run.", .dim))
+            return true
+        } catch {
+            print(timePrefix(stamp()) + warning("Upgrades: the presets file was changed and cannot be read (\(error)): the presets stay as they were."))
+            return false
+        }
+    }
+
     /// Picks the preset again: a Dissonant run's own, or with "auto" the one that answers to the card preset in use. A
     /// change is said and recorded (`upgradePreset` in events.jsonl): to another preset, to
     /// none, or from one reason for none to another. The first choice is said by whoever
@@ -337,7 +363,8 @@ final class UpgradeState: @unchecked Sendable {
             $0.upgradePresetPerks = remotePerks(of: presets)
         }
         let changed = chosen.preset?.name != preset?.name || (chosen.preset == nil && chosen.why != presetWhy)
-        guard changed else { return }
+        // (The same preset, read again from a file saved since: it has what the file has now, and nothing is said.)
+        guard changed else { if let same = chosen.preset { preset = same }; return }
         let before = preset?.name
         preset = chosen.preset
         presetWhy = chosen.why
@@ -397,6 +424,8 @@ final class UpgradeState: @unchecked Sendable {
     /// when it started it: the export there is at a battle's start is of the battle before.
     func newBattle(at date: Date = Date(), kind: BattleKind = .unknown) {
         self.kind = kind
+        // The presets as the file has them now: saved from the Mac app during the run, they are this battle's.
+        readPresetsAgain()
         // (After a Workshop preset was switched at the main menu, the export before the battle has the
         // preset before: WorkshopPresets.swift.)
         let export = exportPath.flatMap(readExportNow)
@@ -500,10 +529,13 @@ var buyingUpgrades: UpgradeState? { driver.buying ? driver.upgrades : nil }
 /// it is found. Thrown: the table or the presets could not be read.
 func loadUpgrades(_ asked: String) throws -> UpgradeState {
     let table = try loadUpgradeTable()
-    let presets = try loadPresets(options.upgradePresets ?? upgradePresetsPath, table: table)
+    let file = options.upgradePresets ?? upgradePresetsPath, written = modifiedAt(file)
+    let presets = try loadPresets(file, table: table)
     let path = findGameExport()
     if path == nil { say(warning("Upgrades: the game's export was not found. Levels start from 0 until it is.")) }
-    return UpgradeState(table: table, presets: presets, asked: asked, exportPath: path, kind: driver.battleKind)
+    let state = UpgradeState(table: table, presets: presets, asked: asked, exportPath: path, kind: driver.battleKind)
+    state.presetsFile = (file, written)
+    return state
 }
 
 /// --upgrades: everything the run needs to buy, or the run ends here saying what is missing.

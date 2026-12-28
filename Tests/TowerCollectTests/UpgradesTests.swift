@@ -1408,3 +1408,34 @@ extension SharedStateTests {
         #expect(levelsWithinReserve(damage, gained: 42, wanted: 0, cash: 1e12, held: held, allowance: .infinity) == 0)
     }
 }
+
+extension SharedStateTests {
+@Suite struct PresetsReadAgainTests {
+    // The Mac app saves the presets during a capture. Read once at the start, they were bought by to its end, while
+    // their perks were read from the file before each battle.
+    @Test func thePresetsFileSavedDuringARunIsReadAgainAsABattleBegins() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("presets-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: file) }
+        try Data(#"{ "Farm": { "buy": [] } }"#.utf8).write(to: file)
+        // (Choosing a preset tells the apps: what they were told is put back.)
+        let factsWas = remoteFacts.withLock { $0 }
+        defer { remoteFacts.withLock { $0 = factsWas } }
+        let state = UpgradeState(table: sdkTable, presets: try loadPresets(file.path, table: sdkTable), asked: "Farm", exportPath: nil)
+        state.presetsFile = (file.path, modifiedAt(file.path))
+        // Not written since: nothing is read.
+        #expect(!state.readPresetsAgain() && state.presets.keys.sorted() == ["Farm"])
+        try Data(#"{ "Farm": { "buy": [{ "stat": "Damage", "to": "max" }] }, "Push": { "buy": [] } }"#.utf8).write(to: file)
+        try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(5)], ofItemAtPath: file.path)
+        state.newBattle()
+        #expect(state.presets.keys.sorted() == ["Farm", "Push"] && state.presets["Farm"]?.buy.count == 1)
+        #expect(state.preset?.buy.count == 1)
+        // A file the tool cannot take leaves them as they were.
+        try Data("{ not json".utf8).write(to: file)
+        try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(10)], ofItemAtPath: file.path)
+        #expect(!state.readPresetsAgain() && state.presets.keys.sorted() == ["Farm", "Push"])
+        // Presets given outright (no file) are never read again.
+        let given = UpgradeState(table: sdkTable, presets: [:], asked: "auto", exportPath: nil)
+        #expect(!given.readPresetsAgain())
+    }
+}
+}

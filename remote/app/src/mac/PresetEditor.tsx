@@ -391,7 +391,7 @@ export function PresetEditor({ desk, draft: [draft, setDraft], cards, history, c
         </Notice>
       )}
       {failed && <Notice>{sentence(failed)}</Notice>}
-      {draft.saved && <Notice tone="good">Saved. {draft.saved.backup ? `The file as it was is kept as ${draft.saved.backup}. ` : ''}{capturing ? 'The capture that is running goes on with the presets it was started with: the next run has these.' : 'The next run buys by these.'}</Notice>}
+      {draft.saved && <Notice tone="good">Saved. {draft.saved.backup ? `The file as it was is kept as ${draft.saved.backup}. ` : ''}{capturing ? 'The capture that is running takes these up at its next battle: the battle in hand is bought for as it was.' : 'The next run buys by these.'}</Notice>}
       {wrong > 0 && <Notice>{wrong === 1 ? 'One entry' : `${wrong} entries`} cannot be saved as {wrong === 1 ? 'it stands: it is' : 'they stand: they are'} marked in {names.filter((each) => entriesOf(presetIn(now, each)).some((entry) => wrongWith(entry, read.stats))).join(', ')}.</Notice>}
       <div className="preset-names" role="tablist" aria-label="presets">
         {names.map((each) => <button key={each} type="button" role="tab" aria-selected={each === name} className={'chip' + (each === name ? ' on' : '')} onClick={() => setDraft({ ...draft, name: each })}>{each}{changed.includes(each) && <i className="edited" role="img" aria-label="changed" />}</button>)}
