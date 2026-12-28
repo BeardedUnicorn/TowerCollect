@@ -1688,10 +1688,23 @@ export class Agent {
               if (this.ours) this.presetWanted = upgrades;
             }
           }
-          const { kind, tier, when, autoRestart, speed, dissonant, ticketGems, collect } = asked;
+          const { kind, tier, when, autoRestart, speed, dissonant, ticketGems } = asked;
           // (The battle in hand, recorded as it stands, is the one the preset is for: it is told at once.)
           if (kind === 'inHand' && upgrades !== undefined) this.sendPreset(tool, upgrades);
+          // What Start shows of gems, Demon Mode and buying goes with the start, and is switched here, now that the
+          // presets are set and nothing of this agent's stands in the start's way. (Until 2026-12-27 the app sent
+          // each as a command of its own before the start: refused for a preset, the start left the capture in hand
+          // switched for a battle that never came; and a capture with no status yet was sent none.)
+          const switched = args.withSwitches === true && kind !== 'inHand';
+          if (switched) {
+            for (const what of ['gems', 'demon', 'upgrades'] as const) {
+              const on = !asked.without.includes(what);
+              this.noteSwitched('setCollect', { what, on });
+              tool.send({ type: 'cmd', name: 'setCollect', args: { what, on } });
+            }
+          }
           // (Said with no id: it is the start's, which is what is answered.)
+          const collect = asked.collect ?? (switched ? 'auto' : undefined);
           if (collect) {
             this.noteSwitched('setCollection', { name: collect });
             tool.send({ type: 'cmd', name: 'setCollection', args: { name: collect } });

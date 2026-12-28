@@ -127,9 +127,11 @@ test('a battle started in place of the one in hand is given what Start shows', (
   fireEvent.click(screen.getByRole('button', { name: 'Start Tier 7' }));
   expect(sent).toEqual([]);
   fireEvent.click(screen.getAllByRole('button', { name: 'Start Tier 7' }).at(-1)!);
-  expect(sent[0]).toEqual(['setCollect', { what: 'gems', on: false }]);
-  expect(sent[1][1]).toMatchObject({ kind: 'battle', when: 'now', upgrades: 'auto' });
-  expect(sent.length).toBe(2);
+  // In the start itself, for the agent to switch as it takes it: sent apart and before it until 2026-12-27, a switch
+  // stood though the start was refused.
+  expect(sent[0][0]).toBe('start');
+  expect(sent[0][1]).toMatchObject({ kind: 'battle', when: 'now', upgrades: 'auto', without: ['gems'], withSwitches: true });
+  expect(sent.length).toBe(1);
   first.unmount();
   render(<App remote={remote(idle)} initialTab="start" />);
   expect(screen.getByRole('button', { name: /^What the tool does/ }).textContent).toContain('Gems off');

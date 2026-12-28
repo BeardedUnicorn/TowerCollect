@@ -337,6 +337,10 @@ export interface CommandArgs {
   what?: Collect;
   /// startRun, startMonitor: what the run is started without.
   without?: Collect[];
+  /// start, to a capture in hand: `without` and `collect` are all of how the battle is to be recorded (nothing
+  /// left out, and "auto", where they are absent: the database keeps no empty list), and the capture is switched to
+  /// them by the agent once the start's presets are set (since 2026-12-27). Absent: its switches are left as they are.
+  withSwitches?: boolean;
   /// start, startRun, startMonitor: the upgrade preset the run buys by. Absent or "auto": the card preset's own.
   /// (Since 2026-12-27 the tool is told it with the start, and keeps it for the battle it is for: `RemoteArgs.upgrades`.)
   upgrades?: string;

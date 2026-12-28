@@ -423,6 +423,23 @@ test('what was switched in a capture is switched again in the tool ./capture sta
   await agent.leave();
 });
 
+test('what Start shows of gems, Demon Mode and buying is switched in the capture in hand as its start is taken', async () => {
+  const { agent, tap, socketFile } = await anAgent();
+  const tool = await aTool(socketFile, 'capture');
+  await tap('start', { kind: 'battle', tier: 9, when: 'next', without: ['gems'], withSwitches: true });
+  await pause(20);
+  const heard = tool.heard.map((each) => [each.name, each.args?.what ?? each.args?.name ?? each.args?.tier, each.args?.on]);
+  // Each of the three, and how much is filmed, and then the start. (None left out is said by leaving it out.)
+  assert.deepEqual(heard.slice(-5, -1), [['setCollect', 'gems', false], ['setCollect', 'demon', true], ['setCollect', 'upgrades', true], ['setCollection', 'auto', undefined]]);
+  assert.equal(heard.at(-1)?.[0], 'start');
+  // A start that says nothing of them (an app of before 2026-12-27, which sent them itself) leaves them alone.
+  const before = tool.heard.length;
+  await tap('start', { kind: 'battle', tier: 9, when: 'next' });
+  await pause(20);
+  assert.deepEqual(tool.heard.slice(before).map((each) => each.name), ['start']);
+  await agent.leave();
+});
+
 test('a preset given with a start to the capture in hand is its preset again after a crash', async () => {
   const { agent, tap, socketFile } = await anAgent();
   await tap('start', { kind: 'battle', tier: 7, upgrades: 'Farm' });

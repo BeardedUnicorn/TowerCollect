@@ -172,6 +172,7 @@ const argTypes: Record<keyof CommandArgs, (value: unknown) => boolean> = {
   on: (value) => typeof value === 'boolean',
   what: (value) => typeof value === 'string',
   without: (value) => Array.isArray(value) && value.every((each) => typeof each === 'string'),
+  withSwitches: (value) => typeof value === 'boolean',
   upgrades: (value) => typeof value === 'string',
   name: (value) => typeof value === 'string',
   tier: (value) => typeof value === 'number' && Number.isInteger(value),

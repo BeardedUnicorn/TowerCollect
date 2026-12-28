@@ -269,20 +269,15 @@ export function Start({ onStarted, roomy = false, expect }: {
     ...(named.cards && (special || named.cards !== coming.cards || (!sure && wanted.cards !== undefined)) ? { cards: named.cards } : {}),
     ...(named.workshop && (named.workshop !== coming.workshop || (!sure && wanted.workshop !== undefined)) ? { workshop: named.workshop } : {}),
   };
+  // (A capture in hand is told of "auto" too: it may be on another preset.)
   const byPresets = (): CommandArgs => {
-    // (A capture in hand has its switches told apart, `switchesFirst`, and is told of "auto" too: it may be on another.)
-    const without = now.attached ? [] : readWithout();
+    const without = readWithout();
     return { ...(without.length > 0 ? { without } : {}), ...(chosen !== 'auto' || now.attached ? { upgrades: chosen } : {}) };
   };
-  /// A capture in hand that is to start a battle at once is given the switches this screen shows, where its own are other.
-  const switchesFirst = () => {
-    if (!now.status || !now.driving) return;
-    for (const { id } of collectRows) {
-      const on = !readWithout().includes(id), does = doing(now.status, id);
-      if (does !== undefined && does !== on) actions.send('setCollect', { what: id, on });
-    }
-    if (!everyWave && now.status.collectAsked === 'full') actions.send('setCollection', { name: 'auto' });
-  };
+  /// A capture in hand that is to start a battle is switched to what this screen shows by the agent, as it takes the
+  /// start (`withSwitches`; since 2026-12-27). Until then each switch that was other was a command of its own, sent
+  /// before the start: they stood though the start was refused, and none was sent to a capture with no status yet.
+  const switches: CommandArgs = now.attached ? { withSwitches: true } : {};
   const what = kind === 'dissonant' ? 'a Dissonant run' : kind === 'tournament' ? 'the tournament' : 'a battle';
   const label = kind === 'tournament' ? 'Enter the tournament' : `Start ${kind === 'dissonant' ? 'Dissonant ' : ''}Tier ${tier}`;
   const ending = inHand && when === 'now';
@@ -301,10 +296,9 @@ export function Start({ onStarted, roomy = false, expect }: {
   // Once a run is asked for, the Live screen is where it is watched.
   const collect = everyWave ? { collect: 'full' as const } : {};
   const start = () => {
-    switchesFirst();
     actions.send('start', kind === 'tournament'
-      ? { kind, when, on: restarts, speed, ...(ticketGems > 0 ? { ticketGems } : {}), ...collect, ...byPresets(), ...firstSet }
-      : { kind, tier, when, on: restarts, speed, ...(kind === 'dissonant' ? { dissonant } : {}), ...collect, ...byPresets(), ...firstSet });
+      ? { kind, when, on: restarts, speed, ...(ticketGems > 0 ? { ticketGems } : {}), ...collect, ...byPresets(), ...switches, ...firstSet }
+      : { kind, tier, when, on: restarts, speed, ...(kind === 'dissonant' ? { dissonant } : {}), ...collect, ...byPresets(), ...switches, ...firstSet });
     setWanted({});
     onStarted?.();
   };

@@ -81,6 +81,10 @@ written) stays in `files.md`, beside the file.
   clock stands while the Mac sleeps: a battle from 22:00 with the Mac asleep from 23:00 to 07:00 had the coins of its last hours on
   the hours after 23:00, some on each of the two days, and the hours of the sleep had a share of the rest.
 
+- **[remote.md](remote.md), "Start"** (with a capture running)**.** Until 2026-12-27 Start sent each switch of gems, Demon Mode and
+  buying that was other than the capture's as a command of its own, before the start: they stood though the start was then refused
+  (a preset that would not be set), and a capture that had said nothing of itself yet was sent none.
+
 ## 2026-12-26
 
 - **[driving.md](driving.md), "Second Wind and Demon Mode".** Until 2026-12-26 nothing pressed Missile Barrage: its green button was
