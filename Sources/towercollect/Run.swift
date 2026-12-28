@@ -1268,6 +1268,8 @@ func runMain() -> Never {
             print(warning("The capture was started again: the current battle is not ended, which was asked of the first start alone."))
         }
     }
+    // What the agent set in the game for this start, a moment before it (WorkshopPresets.swift).
+    takePresetsSetBefore(environment["TOWER_PRESETS_SET"])
     // --hours is of the run, not of this start of it: counted from the first folder of those this one carries on.
     // (From each start until 2026-12-27: --hours 6 with an outage at the fifth hour ended at the eleventh.)
     deadline = options.hours.map { (environment["TOWER_CAPTURE_RELAUNCH"] != nil ? runBegan(outDir) : Date()).addingTimeInterval($0 * 3600) }

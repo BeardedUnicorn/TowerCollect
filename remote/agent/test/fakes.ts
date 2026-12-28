@@ -195,7 +195,7 @@ export class FakeMachine implements Machine {
   whyNotBuilt: string | null = null;
   builds = 0;
   async build() { this.builds += 1; if (this.buildMs > 0) await pause(this.buildMs); return { seconds: 0, why: this.whyNotBuilt }; }
-  startCapture(args: string[], again?: { starts: number; reason: string }) { if (this.whyNoCapture) throw new Error(this.whyNoCapture); const child = Object.assign(new FakeChild(), { args, again }); this.captures.push(child); return child; }
+  startCapture(args: string[], again?: { starts: number; reason: string }, set?: { cards?: string; workshop?: string; at: number } | null) { if (this.whyNoCapture) throw new Error(this.whyNoCapture); const child = Object.assign(new FakeChild(), { args, again, set }); this.captures.push(child); return child; }
   /// How often the game was opened, and why a capture cannot be started at all, when it cannot.
   gameOpened = 0;
   whyNoCapture: string | null = null;

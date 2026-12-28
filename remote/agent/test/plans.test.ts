@@ -63,6 +63,10 @@ test('with no capture the presets of a start are set in the game first, and then
   assert.deepEqual(machine.switches, ['cards Push', 'workshop Dissonant']);
   assert.equal(machine.captures.length, 1);
   assert.equal(command(id).state, 'running');
+  // The capture is told what was set for it, and when: the export it reads is from before, for up to five minutes.
+  const set = (machine.captures[0] as unknown as { set: { cards?: string; workshop?: string; at: number } | null }).set;
+  assert.deepEqual([set?.cards, set?.workshop], ['Push', 'Dissonant']);
+  assert.ok(set !== null && Date.now() - set.at < 5000);
   await agent.leave();
 });
 

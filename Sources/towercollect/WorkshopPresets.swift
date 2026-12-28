@@ -181,6 +181,23 @@ struct WorkshopSwitched: Sendable, Equatable {
 
 let workshopSwitched = Mutex<WorkshopSwitched?>(nil)
 
+/// The presets the agent set in the game just before it started this capture, as it says them
+/// (TOWER_PRESETS_SET: `{"cards":"Push","workshop":"Dissonant","at":1798430000000}`, the time in milliseconds).
+/// The agent switches them with a tool of its own, which has ended by now, and what that tool knew went with it:
+/// this capture would read the card preset and the Workshop's levels from an export written before the switch,
+/// for up to five minutes (until 2026-12-27). Taken as if this process had made the switch then. Said again to a
+/// tool that `./capture` starts later, when the export has long been written since: its time says so.
+func takePresetsSetBefore(_ said: String?) {
+    guard let data = said?.data(using: .utf8), let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+          let at = (object["at"] as? NSNumber)?.doubleValue, at > 0 else { return }
+    let when = Date(timeIntervalSince1970: at / 1000)
+    if let cards = object["cards"] as? String, !cards.isEmpty { noteCardPreset(cards, at: when) }
+    if let workshop = object["workshop"] as? String, !workshop.isEmpty {
+        workshopSwitched.withLock { $0 = WorkshopSwitched(name: workshop, at: when) }
+        remoteFacts.withLock { $0.workshopPreset = workshop }
+    }
+}
+
 /// The Workshop's levels as they are now: the export's own, or, for an export written before the
 /// tool's last switch, the levels the export keeps for the preset switched to. `fromPreset` names
 /// that preset when they were.

@@ -36,7 +36,7 @@ import {
 } from '@towercollect/protocol';
 import { basename } from 'node:path';
 import { lasted, type Log } from './log.ts';
-import type { Child, Ended, ExportCatalog, Machine } from './machine.ts';
+import type { Child, Ended, ExportCatalog, Machine, PresetsSet } from './machine.ts';
 import {
   PushPace, Throttle, afterColon, captureArguments, commandWords, filled, launchWords, markLive, otherMac, phoneName, presetAsked, refusal, safeKey, senderWords, sentence, sentences, stallOf, stallTimes, startAsked, statusNews, alertsAsked, goalAsked, setupAsked,
   stepIsNew, toolCommandName, troubleOf, widgetKey, widgetSummary, type Beat, type StallTimes, type StartAsked,
@@ -282,6 +282,8 @@ export class Agent {
   ///
   /// Until 2026-12-27 it was not: each time `./capture` started its tool again the phone was told "The capture
   /// stopped", the queue stood still until Continue, and neither the preset nor the auto-restart was put back.
+  /// The presets last set in the game by a tool of this agent's own, with no capture (`switched`).
+  private presetsSet: PresetsSet | null = null;
   private adopted = false;
   private adoptedGone: NodeJS.Timeout | null = null;
   private get ours(): boolean { return this.capture !== null || this.adopted; }
@@ -1476,7 +1478,9 @@ export class Agent {
     const began = Date.now();
     let capture: Child;
     try {
-      capture = this.machine.startCapture(args, again);
+      // (With the presets this agent set for it a moment ago: the export the tool reads is from before them.)
+      const set = this.presetsSet && Date.now() - this.presetsSet.at < 10 * minute ? this.presetsSet : null;
+      capture = this.machine.startCapture(args, again, set);
     } catch (problem) {
       // (A full disk: its log could not be opened. The capture was left "starting" until another was.)
       const why = `The capture could not be started: ${afterColon(problem instanceof Error ? problem.message : String(problem))}`;
@@ -1969,6 +1973,10 @@ export class Agent {
         news = filled({ workshopPreset: workshop.workshopPreset, workshopPresets: workshop.presets.length >= 2 ? workshop.presets : [] });
         said = workshop;
       }
+      // Kept for the capture that is started next (`launch`). The game writes its export every five minutes: a
+      // capture started within that of a switch read the preset before it, bought the battle's first minutes by the
+      // old card preset's list, and took the old Workshop's levels for the stats' own (until 2026-12-27).
+      if (said.done) this.presetsSet = { ...(this.presetsSet && Date.now() - this.presetsSet.at < minute ? this.presetsSet : {}), ...(what === 'card' ? { cards: name } : { workshop: name }), at: Date.now() };
       if (Object.keys(news).length > 0) {
         this.exportTold = '';
         void this.local.update(branch.catalog, { ...news, updatedAt: this.local.stamp });
