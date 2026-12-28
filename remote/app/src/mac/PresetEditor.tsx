@@ -55,6 +55,10 @@ function NumberField({ value, label, onChange, min = 0, max, none, late }: {
     const next = number === null ? null : Math.min(max ?? number, Math.max(min, number));
     setTyped(next === null ? '' : String(next));
     if (next !== value) onChange(next);
+    // A place is the row's own, which the move does not change: the field says it again. (Left saying the number
+    // typed, "1" in the third row, it moved whatever stood in that row to the top when it was next left; until
+    // 2026-12-27.)
+    if (late) setTyped(shown);
   };
   return <input className="number-field" inputMode="numeric" aria-label={label} placeholder={none} value={typed} onChange={(event) => typing(event.target.value)} onBlur={take} onKeyDown={(event) => { if (event.key === 'Enter') take(); else if (event.key === 'Escape') setTyped(shown); }} />;
 }
@@ -324,6 +328,8 @@ export function PresetEditor({ desk, draft: [draft, setDraft], cards, history, c
     const names = presetNamesIn(file);
     setDraft({ read, before: file, now: file, name: name && names.includes(name) ? name : names[0] ?? '' });
   }, [desk, setDraft]);
+  // The draft as it stands now, for what is asked of the tool and answered later (`save`).
+  const latest = useRef(draft);
   // Read as the editor is opened, but never over changes that are not saved.
   const dirty = draft ? textOf(draft.now) !== textOf(draft.before) : false;
   const first = useRef(true);
@@ -349,6 +355,7 @@ export function PresetEditor({ desk, draft: [draft, setDraft], cards, history, c
       </Page>
     );
   }
+  latest.current = draft;
   const { now, name, read } = draft;
   const names = presetNamesIn(now), preset = presetIn(now, name), entries = entriesOf(preset);
   const edit = (next: PresetFile, as = name) => setDraft({ ...draft, now: next, name: as, said: undefined, saved: undefined });
@@ -359,9 +366,12 @@ export function PresetEditor({ desk, draft: [draft, setDraft], cards, history, c
     const text = textOf(now);
     const answer = await desk.save(text, read.stamp);
     setBusy(false);
-    if (answer.ok) setDraft({ read: { ...read, text, stamp: answer.stamp, missing: undefined }, before: now, now, name, saved: { backup: answer.backup } });
+    // What was changed while the tool read the file through (some seconds) stands, as changes not saved yet. (Until
+    // 2026-12-27 the draft as it was at the press took its place, and they were gone under "Saved".)
+    const since = latest.current ?? draft;
+    if (answer.ok) setDraft({ ...since, read: { ...since.read, text, stamp: answer.stamp, missing: undefined }, before: now, said: undefined, saved: { backup: answer.backup } });
     // The preset it is in is shown, with the entry marked.
-    else setDraft({ ...draft, said: answer, saved: undefined, name: answer.preset && names.includes(answer.preset) ? answer.preset : name });
+    else setDraft({ ...since, said: answer, saved: undefined, name: answer.preset && names.includes(answer.preset) ? answer.preset : since.name });
   };
   const copy = copying === null ? null : nameTaken(now, copying);
   return (

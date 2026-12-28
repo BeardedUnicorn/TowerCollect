@@ -1,7 +1,7 @@
 // The upgrade presets' editor: what a change writes, and what it leaves alone.
 
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { useState } from 'react';
+import { act, useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { PresetsSaved } from '@towercollect/protocol/presets';
 import { PresetEditor, type PresetsDesk, type PresetsDraft } from './PresetEditor';
@@ -91,6 +91,39 @@ const rows = () => within(screen.getByRole('list', { name: 'what is bought, in o
 const order = () => rows().map((row) => (within(row).getByRole('combobox', { name: /^upgrade/ }) as HTMLSelectElement).value);
 
 describe('the editor', () => {
+  it('says a row\'s own place again after a move by number, so that leaving the field again moves nothing', async () => {
+    render(<Editor desk={aDesk()} />);
+    await screen.findByRole('button', { name: /^move Health/ });
+    const before = order();
+    const place = screen.getByRole('textbox', { name: `place of ${before[2]}` }) as HTMLInputElement;
+    fireEvent.change(place, { target: { value: '1' } });
+    fireEvent.blur(place);
+    const moved = [before[2], before[0], before[1]];
+    expect(order()).toEqual(moved);
+    // The third row's field is the third row's: it says 3, and left again it moves nothing.
+    const third = screen.getByRole('textbox', { name: `place of ${moved[2]}` }) as HTMLInputElement;
+    expect(third.value).toBe('3');
+    fireEvent.blur(third);
+    expect(order()).toEqual(moved);
+  });
+
+  it('keeps what was changed while a save was being checked, as changes not saved yet', async () => {
+    let answer: (said: PresetsSaved) => void = () => {};
+    const desk = { ...aDesk(), save: vi.fn((_text: string, _stamp: string) => new Promise<PresetsSaved>((resolve) => { answer = resolve; })) };
+    render(<Editor desk={desk} />);
+    fireEvent.keyDown(await screen.findByRole('button', { name: /^move Health/ }), { key: 'ArrowDown' });
+    const saved = order();
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    // Changed again while the tool reads the file through.
+    fireEvent.keyDown(screen.getByRole('button', { name: /^move Health/ }), { key: 'ArrowDown' });
+    const later = order();
+    expect(later).not.toEqual(saved);
+    await act(async () => { answer({ ok: true, stamp: 'after', backup: 'out/presets-backup/x.json' }); });
+    expect(order()).toEqual(later);
+    // And it is still to be saved: the file has the order of the first press.
+    expect((screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
   it('moves an entry by its handle\'s arrow keys and by a new number, and saves over the file it read', async () => {
     const desk = aDesk();
     render(<Editor desk={desk} />);

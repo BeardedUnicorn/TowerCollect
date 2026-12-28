@@ -18,6 +18,14 @@ written) stays in `files.md`, beside the file.
   off a preset named from the apps never reached the perks. One try at the perks that did not finish left every later battle of the
   run to RETRY, and an end box found as the tool started was RETRYed whatever its perks.
 
+- **[remote.md](remote.md), "Start"** (setups)**.** Until 2026-12-27 a setup saved with every switch on, picked on Start, left
+  the device's switches as they stood: the database keeps no empty list, and "nothing left out" came back as nothing said.
+- **[remote.md](remote.md), "Upgrade presets"** (the editor)**.** Until 2026-12-27 an entry moved by its number left that number
+  in the row's field, and the field moved whatever stood there when it was next left; what was changed while a save was being
+  checked was written over by the draft as it stood at the press.
+- **[remote.md](remote.md), "The Mac app"** (Best wave, vs usual)**.** Until 2026-12-27 a run was all of its last battle's tier and
+  kind: a queue of Tier 1 and then Tier 9 gave Tier 9 the best wave of Tier 1.
+
 ## 2026-12-26
 
 - **[driving.md](driving.md), "Second Wind and Demon Mode".** Until 2026-12-26 nothing pressed Missile Barrage: its green button was

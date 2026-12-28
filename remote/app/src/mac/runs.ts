@@ -145,10 +145,16 @@ export interface Usual { runs: number; perHour: number | null; coins: number | n
 /// set beside those that went before it and not beside this week's.
 export function usualOn(history: RunSummary[], tier: number | null, { kind = { kind: 'battle' }, except, before }: { kind?: Kind; except?: string; before?: number } = {}): Usual | null {
   if (tier == null || kind.kind === 'tournament') return null;
-  const runs = history.filter((run) => !run.live && run.id !== except && tierOf(run) === tier && !run.battles.some((battle) => battle.tournament) && isOf(run, kind));
+  // By the battle, not by the run's last one: a run is one sitting, and since the queue (2026-12-21) a sitting may
+  // go from one tier or kind to another. (Until 2026-12-27 the whole run was its last battle's: a queue of Tier 1 to
+  // wave 6,000 and then Tier 9 gave Tier 9 a best wave of 6,000, and its coins an hour were of both.)
+  const ofIt = (battle: BattleSummary) => battle.tier === tier && !battle.tournament && sameKind(kindOfBattle(battle), kind);
+  const runs = history.filter((run) => !run.live && run.id !== except && run.battles.some(ofIt));
   if (runs.length === 0) return null;
-  const best = runs.reduce((most, run) => (bestWaveOf(run) > bestWaveOf(most) ? run : most));
-  const long = runs.filter((run) => longEnough(run) && (before == null || run.started < before));
+  let bestWave = 0, bestAt: number | null = null;
+  for (const run of runs) for (const battle of run.battles.filter(ofIt)) if (battle.lastWave > bestWave) [bestWave, bestAt] = [battle.lastWave, run.started];
+  // What is usual is of whole runs, and only of those that were on this tier and of this kind throughout.
+  const long = runs.filter((run) => run.battles.every(ofIt) && longEnough(run) && (before == null || run.started < before));
   // A run cut short by hand is no usual one, unless there is no other: on 2026-12-19 two of Tier 7 were ended at waves 283
   // and 809, where it falls past 4,000, and counted here until 2026-12-21.
   const whole = long.filter((run) => !run.battles.every(endedByHand));
@@ -157,7 +163,7 @@ export function usualOn(history: RunSummary[], tier: number | null, { kind = { k
   return {
     runs: newest.length,
     perHour: middle(perHourOf), coins: middle(coinsOf), cells: middle(cellsOf), gems: middle(gemsOf), length: middle(lengthOf),
-    bestWave: bestWaveOf(best), bestAt: bestWaveOf(best) > 0 ? best.started : null,
+    bestWave, bestAt,
     lastAt: runs.reduce((latest, run) => Math.max(latest, run.started), 0),
   };
 }

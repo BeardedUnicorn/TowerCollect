@@ -17,6 +17,18 @@ describe('what the history says of a run', () => {
     expect(tierOf({ ...run('c', 6, 1, 1), battles: [] })).toBeNull();
   });
 
+  // Since the queue a sitting may go from one tier to another: until 2026-12-27 all of it was its last battle's tier.
+  it('goes by the battle where a run was on two tiers: the best wave is the tier\'s own, and what is usual is of whole runs on it', () => {
+    const one = run('q', 1, 5000, 4).battles[0], nine = { ...run('q', 9, 300, 2).battles[0], id: 2, began: 4 * hour, lastAt: 6 * hour };
+    const queued: RunSummary = { ...run('q', 9, 0, 6), battles: [one, nine] };
+    const history = [queued, run('a', 9, 400, 4)];
+    expect(usualOn(history, 9)?.bestWave).toBe(1400);
+    expect(usualOn(history, 9)?.runs).toBe(1);
+    expect(usualOn(history, 9)?.perHour).toBe(100);
+    // Tier 1 has its battle's wave, and no run that was on it throughout.
+    expect(usualOn(history, 1)).toMatchObject({ bestWave: 6000, runs: 0, perHour: null });
+  });
+
   it('takes the finished runs on a tier together, without the one compared', () => {
     const history = [run('live', 6, 900, 3, true), run('a', 6, 400, 4), run('b', 6, 800, 4), run('c', 7, 5000, 4)];
     const usual = usualOn(history, 6)!;

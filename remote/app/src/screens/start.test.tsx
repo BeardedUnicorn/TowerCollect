@@ -5,6 +5,7 @@ import type { AgentState, Catalog, CommandArgs, CommandType, RemoteStatus } from
 import type { PlansSaid } from '@towercollect/protocol/plans';
 import { emptyData, RemoteContext, type RemoteActions, type RemoteData } from '../remote';
 import { Start, tiersPlayed } from './Start';
+import { keepWithout, readWithout } from '../collect';
 
 let sent: Array<[CommandType, CommandArgs | undefined]> = [];
 beforeEach(() => { sent = []; localStorage.clear(); });
@@ -34,6 +35,16 @@ test('a setup picked fills Start in and starts nothing, and its cards are set fi
   press('Start Tier 9');
   // (The Workshop is on the one it names already: it is not set again.)
   expect(sent).toEqual([['start', { kind: 'battle', tier: 9, when: 'next', on: false, speed: 4, upgrades: 'Push', cards: 'Push' }]]);
+});
+
+test('a setup saved with every switch on turns this device\'s switches on again', () => {
+  // (The database keeps no empty list: such a setup comes back saying nothing of what it leaves out.)
+  keepWithout(['upgrades', 'gems']);
+  show({ agent: agentWith({ setups: [push] }) });
+  press('Milestone push');
+  expect(readWithout()).toEqual([]);
+  press('Start Tier 9');
+  expect((sent[0][1] as { without?: string[] }).without ?? []).toEqual([]);
 });
 
 test('a setup changed on Start says so, and is saved over itself', () => {
