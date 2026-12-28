@@ -134,6 +134,9 @@ export interface RemoteStatus {
   coinsPerHour?: number | null;
   wavesPerHour?: number | null;
   gameSpeed?: number | null;
+  /// The fastest the battle in hand goes, once the game has said (since 2026-12-27): with the speed perk it is no
+  /// half (x6.1), and the steppers end at it. Absent while it is not known, and from a tool before that.
+  gameSpeedTop?: number | null;
   autoRestart: boolean;
   cardPreset?: string | null;
   /// A card preset asked for during a battle: taken at the main menu before the next battle.
@@ -210,7 +213,9 @@ export interface RemoteEvent {
 }
 
 /// How the perks of an upgrade preset were last set: whose, whether all were as asked after, and why not.
-export interface PerksSet { preset: string; done: boolean; why?: string | null }
+/// `banSlots` and `rankSlots` (since 2026-12-27) are how many of the preset's bans and ranks the game has room for,
+/// as the PERKS box showed: a preset may name more, for when a lab gives more. Absent for a list it leaves out.
+export interface PerksSet { preset: string; done: boolean; why?: string | null; banSlots?: number | null; rankSlots?: number | null }
 /// The perks an upgrade preset is played with: those never offered, and the order Auto Pick takes them in.
 /// Either list may be absent (the database keeps no empty one).
 export interface PresetPerks { preset: string; ban?: string[]; rank?: string[] }
@@ -332,7 +337,12 @@ export interface CommandArgs {
   what?: Collect;
   /// startRun, startMonitor: what the run is started without.
   without?: Collect[];
-  /// startRun, startMonitor: the upgrade preset the run buys by. Absent or "auto": the card preset's own.
+  /// start, to a capture in hand: `without` and `collect` are all of how the battle is to be recorded (nothing
+  /// left out, and "auto", where they are absent: the database keeps no empty list), and the capture is switched to
+  /// them by the agent once the start's presets are set (since 2026-12-27). Absent: its switches are left as they are.
+  withSwitches?: boolean;
+  /// start, startRun, startMonitor: the upgrade preset the run buys by. Absent or "auto": the card preset's own.
+  /// (Since 2026-12-27 the tool is told it with the start, and keeps it for the battle it is for: `RemoteArgs.upgrades`.)
   upgrades?: string;
   /// setUpgradePreset ("auto" follows the card preset), setCardPreset, setWorkshopPreset
   name?: string;
@@ -935,7 +945,7 @@ export type ToMac =
 // these shapes do not have fails there. Each list is held to its shape by the compiler: a name
 // that is no field of it, or a field left out of the list, does not compile.
 type Listed<Shape, Names extends ReadonlyArray<keyof Shape>> = Exclude<keyof Shape, Names[number]> extends never ? true : never;
-export const remoteStatusFields = ['v', 'mode', 'state', 'folder', 'startedAt', 'updatedAt', 'tier', 'wave', 'battle', 'cashText', 'coinsText', 'coinsPerHour', 'wavesPerHour', 'gameSpeed', 'autoRestart', 'cardPreset', 'cardPresetNext', 'workshopPreset', 'workshopPresetNext', 'dissonant', 'upgradePreset', 'upgradePresetWhy', 'perksSet', 'gemsGained', 'coinsEarnedText', 'coinsEarned', 'cellsEarned', 'tournament', 'league', 'heatNextWave', 'heatConditions', 'heatChange', 'rank', 'collect', 'collectWhy', 'collectAsked', 'recogniserFailing', 'relaunches', 'quiet', 'driving', 'gems', 'demon', 'buying'] as const satisfies ReadonlyArray<keyof RemoteStatus>;
+export const remoteStatusFields = ['v', 'mode', 'state', 'folder', 'startedAt', 'updatedAt', 'tier', 'wave', 'battle', 'cashText', 'coinsText', 'coinsPerHour', 'wavesPerHour', 'gameSpeed', 'gameSpeedTop', 'autoRestart', 'cardPreset', 'cardPresetNext', 'workshopPreset', 'workshopPresetNext', 'dissonant', 'upgradePreset', 'upgradePresetWhy', 'perksSet', 'gemsGained', 'coinsEarnedText', 'coinsEarned', 'cellsEarned', 'tournament', 'league', 'heatNextWave', 'heatConditions', 'heatChange', 'rank', 'collect', 'collectWhy', 'collectAsked', 'recogniserFailing', 'relaunches', 'quiet', 'driving', 'gems', 'demon', 'buying'] as const satisfies ReadonlyArray<keyof RemoteStatus>;
 export const remoteStatusFieldsWhole: Listed<RemoteStatus, typeof remoteStatusFields> = true;
 export const remoteEventFields = ['at', 'kind', 'title', 'battle', 'wave', 'tier', 'reason', 'seconds', 'by'] as const satisfies ReadonlyArray<keyof RemoteEvent>;
 export const remoteEventFieldsWhole: Listed<RemoteEvent, typeof remoteEventFields> = true;

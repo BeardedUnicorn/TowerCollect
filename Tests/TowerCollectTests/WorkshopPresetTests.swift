@@ -128,6 +128,35 @@ private func blank() -> CGImage {
 
 extension SharedStateTests {
 @Suite struct WorkshopPresetSwitchTests {
+    // The agent sets a start's presets with a tool of its own, and then starts the capture, which read them from
+    // an export of before the switch.
+    @Test func whatTheAgentSetForThisStartIsKnownToTheCaptureItThenStarts() {
+        let (cardsWas, workshopWas, factsWas) = (cardPresetKnown.withLock { $0 }, workshopSwitched.withLock { $0 }, remoteFacts.withLock { $0 })
+        defer {
+            cardPresetKnown.withLock { $0 = cardsWas }
+            workshopSwitched.withLock { $0 = workshopWas }
+            remoteFacts.withLock { $0 = factsWas }
+        }
+        cardPresetKnown.withLock { $0 = nil }
+        workshopSwitched.withLock { $0 = nil }
+        takePresetsSetBefore(#"{"cards":"Push","workshop":"Dissonant","at":1800000000000}"#)
+        let at = Date(timeIntervalSince1970: 1_800_000_000)
+        #expect(cardPresetKnown.withLock { $0 } == CardPresetKnown(name: "Push", at: at))
+        #expect(workshopSwitched.withLock { $0 } == WorkshopSwitched(name: "Dissonant", at: at))
+        // An export written before that names the card preset before it; one written after has its own word.
+        var export = GameExport(path: "", writtenAt: at.addingTimeInterval(-60))
+        export.cardPreset = "Farm"
+        #expect(export.withCardsNow().cardPreset == "Push")
+        export.writtenAt = at.addingTimeInterval(60)
+        #expect(export.withCardsNow().cardPreset == "Farm")
+        // Nothing said, or something that is not it, changes nothing.
+        cardPresetKnown.withLock { $0 = nil }
+        takePresetsSetBefore(nil)
+        takePresetsSetBefore("Push")
+        takePresetsSetBefore(#"{"cards":"Push"}"#)
+        #expect(cardPresetKnown.withLock { $0 } == nil)
+    }
+
     /// The game as far as a switch goes: the main menu (with a battle in hand or not), and the
     /// Workshop page with its preset buttons, the one in use edged green.
     final class FakeWorkshop {

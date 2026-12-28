@@ -838,6 +838,10 @@ func pauseAtOnce(app: String, folder: String, foreground: Bool, kind: BattleKind
     // The battle the cards have been set for: once for each kind asked for while one is waited for.
     var cardsReadyFor: String? = nil
     var boxesClosed = 0
+    // An end box found with RETRY to come: weighed once whether RETRY will do, and gone by HOME where it will not.
+    var retryWeighed = false, retryByHome = false
+    // The pop-ups closed over whatever is under them, while a battle is looked for.
+    var popUpsClosed = 0
     var asked: String { options.tournament ? "usual" : options.dissonant ?? "usual" }
     let giveUp = Date().addingTimeInterval(600)
     /// A battle found in hand, with one asked for (--auto-start --tier, a Dissonant run, a tournament): the one
@@ -852,6 +856,8 @@ func pauseAtOnce(app: String, folder: String, foreground: Bool, kind: BattleKind
     while Date() < giveUp, !stopRequested {
         // (Waiting for a battle is going on, not being stuck: the agent's watch is told so.)
         stampAlive()
+        // (Nor is waiting with text recognition out: the run ends itself for `./capture`, as its loop would.)
+        restartIfRecognitionIsOut()
         // The phone may ask for a battle on a tier while one is waited for (RemoteCommands.swift).
         // What it asks is tapped in the game's own window, as the rest of the run is.
         if !foreground { clickMode = .background }
@@ -919,7 +925,18 @@ func pauseAtOnce(app: String, folder: String, foreground: Bool, kind: BattleKind
             // The box of a battle that is over, with another asked for: by HOME and the main menu, where its
             // tier, its kind or the tournament is. RETRY starts the old battle again, and the one asked for
             // waited behind all of it.
-            if battleAskedForByTheMenu(options), homeTaps < 5, let home = homeButton(in: seen.words) {
+            // So is one RETRY would start on what the last battle was left with: a card swapped in it, or perks that
+            // are not its preset's (`restartBattle` goes by HOME for the same; since 2026-12-27. Until then a capture
+            // started, or started again, over the box tapped RETRY whatever the battle before had left).
+            if !retryWeighed, options.autoRestart, !battleAskedForByTheMenu(options), tournamentTier(in: seen.words) == nil,
+               retryButton(in: seen.words) != nil, homeButton(in: seen.words) != nil {
+                retryWeighed = true
+                if cardsSwapped() != nil || perksDifferNow() {
+                    retryByHome = true
+                    options.autoStart = true
+                }
+            }
+            if battleAskedForByTheMenu(options) || retryByHome, homeTaps < 5, let home = homeButton(in: seen.words) {
                 homeTaps += 1
                 clickMode = foreground ? .screen : .background
                 clickWindow = window
@@ -1037,9 +1054,23 @@ func pauseAtOnce(app: String, folder: String, foreground: Bool, kind: BattleKind
             // capture that is stopped leaves it, recorded that battle and never started the one asked for.)
             let words = recognise(image)
             if words.contains(where: { firstMatch(titlePattern, in: $0.text.trimmingCharacters(in: .whitespaces)) != nil }) { queueBehindTheBattleFound(); return }
-            // So is it under a pop-up of the battle's (an upgrade's info, the perks, the heat): the
-            // set-up reads it, closes it and pauses. (Not ROUND STATS: that is over a battle's end.)
-            // Nor the heat a tournament shows before its battle, which none has started behind.
+            // A pop-up of the game's over it (an upgrade's info, the perks, the heat, ROUND STATS): closed here, and the
+            // next look says what is under it. That is a battle, which is then paused at once; or the box a battle
+            // ended on, whose PERKS and MORE STATS buttons open the same two, and which is then left by RETRY or HOME
+            // as it is when it is met bare. (Until 2026-12-27 any but ROUND STATS was taken for a battle under it and
+            // left to the set-up, which closed it, found no speed over an end box, and ended the run; ROUND STATS was
+            // closed by nothing, and a battle was waited for under it for ten minutes. A tool started again while it
+            // read a battle's end met both. No picture of either is kept: this is by the code.)
+            // Not the heat a tournament shows before its battle, which none has started behind.
+            let under = Look(window: window, image: image, words: words)
+            if popUpsClosed < 3, tournamentStartButton(in: words) == nil, under.popUp != nil, under.popUpClose != nil {
+                popUpsClosed += 1
+                clickMode = foreground ? .screen : .background
+                clickWindow = window
+                _ = closePopUp(under)
+                continue
+            }
+            // One that would not close is the set-up's, as before: it reads it, closes it and pauses.
             if tournamentStartButton(in: words) == nil, knownPopUps.contains(where: { $0.name != "Round Stats" && $0.title(in: words) != nil }) { queueBehindTheBattleFound(); return }
             waiting = true
             // (Two lines since 2026-12-24: the news is for the apps too, the key for the terminal alone, `LogLine.terminalOnly`.)

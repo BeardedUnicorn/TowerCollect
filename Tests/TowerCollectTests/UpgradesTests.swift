@@ -242,6 +242,40 @@ private func export(wave: Int = 334, at: Date = Date(timeIntervalSince1970: 1_00
         #expect(levels.level(key("Damage")) == 847)
     }
 
+    // A capture begun over a battle in hand, or started again by ./capture, has bought nothing itself: what the
+    // battle had gained read as free, all of it, and rungs were passed over as left to free upgrades.
+    @Test func aBattleTakenOverCountsNoMoreFreeLevelsThanTheGameDoesForTheTab() {
+        var levels = RunLevels(table: sdkTable, workshopFrom: export(), at: at)
+        levels.adopt(export(at: at), table: sdkTable)
+        // Attack has gained 42 + 3 + 2 = 47 and the game counts 49 free: within it, each stat's gain is its own.
+        #expect(levels.freeSoFar(key("Damage")) == 42)
+        // Defense has gained 63 + 6 and the game counts 23 free there: forty-six were bought, by whom is not known.
+        var taken = export(at: at)
+        taken.freeThisRound[.defense] = 23
+        levels.adopt(taken, table: sdkTable)
+        let defense = [UpgradeKey(tab: .defense, index: 0), UpgradeKey(tab: .defense, index: 1)]
+        #expect(levels.freeSoFar(defense[0]) == 21 && levels.freeSoFar(defense[1]) == 2)
+        #expect(defense.compactMap { levels.freeSoFar($0) }.reduce(0, +) <= 23)
+        // What this process bought is taken off first, as before.
+        levels.bought(defense[0], levels: 46, at: at.addingTimeInterval(-100))
+        #expect(levels.freeSoFar(defense[0]) == 17 && levels.freeSoFar(defense[1]) == 6)
+    }
+
+    // After a switch the export still names the card preset before it, for up to five minutes.
+    @Test func theCardPresetTheToolSetStandsOverAnExportWrittenBefore() {
+        let was = cardPresetKnown.withLock { $0 }
+        defer { cardPresetKnown.withLock { $0 = was } }
+        let factsWas = remoteFacts.withLock { $0 }
+        defer { remoteFacts.withLock { $0 = factsWas } }
+        cardPresetKnown.withLock { $0 = nil }
+        #expect(export(at: at).withCardsNow().cardPreset == "Farm")
+        noteCardPreset("Push", at: at.addingTimeInterval(60))
+        #expect(export(at: at).withCardsNow().cardPreset == "Push")
+        #expect(remoteFacts.withLock { $0.cardPreset } == "Push")
+        // The game's next export is after the switch, and has its own word again.
+        #expect(export(at: at.addingTimeInterval(120)).withCardsNow().cardPreset == "Farm")
+    }
+
     @Test func fewWavesGiveNoRate() {
         var levels = RunLevels(table: sdkTable, workshopFrom: export(), at: at)
         levels.adopt(export(wave: 9, at: at), table: sdkTable)
@@ -713,6 +747,27 @@ private func export(wave: Int = 334, at: Date = Date(timeIntervalSince1970: 1_00
         try write(inAttackOff(wave: 20), at.addingTimeInterval(300))
         #expect(state.refresh(tier: 7, wave: 21))
         #expect(state.kind == .dissonant(.attack) && state.preset?.name == "Dissonant Attack")
+    }
+
+    // The game writes its export every five minutes. One that was not taken at its first reading was let go until
+    // the next: an export a wave or two ahead of where the driver was did not look like this battle's yet.
+    @Test func anExportNotTakenAtFirstIsReadAgainAFewTimes() throws {
+        let (state, write) = try dissonantState("auto")
+        state.newBattle(at: at.addingTimeInterval(200))
+        try write(usual.merging(["CurrentWave": 40]) { $1 }, at.addingTimeInterval(300))
+        // The driver is at wave 20: the export is far ahead, and is not taken.
+        let now = at.addingTimeInterval(301)
+        #expect(!state.refresh(tier: 7, wave: 20, now: now))
+        // Not again at once, and then again: by when the driver has come to its wave.
+        #expect(!state.refresh(tier: 7, wave: 40, now: now.addingTimeInterval(5)))
+        #expect(state.refresh(tier: 7, wave: 40, now: now.addingTimeInterval(16)))
+        // Taken, it is not read again.
+        #expect(!state.refresh(tier: 7, wave: 41, now: now.addingTimeInterval(60)))
+        // One that is never this battle's is given up after a few readings.
+        try write(usual.merging(["CurrentTier": 9]) { $1 }, at.addingTimeInterval(400))
+        var taken = 0
+        for step in 0..<10 where state.refresh(tier: 7, wave: 41, now: at.addingTimeInterval(401 + Double(step) * 20)) { taken += 1 }
+        #expect(taken == 0 && state.exportNotTaken?.tries == UpgradeState.mostExportTries)
     }
 
     @Test func aDisabledTabSaysTheKindOnlyWhileNothingElseHas() throws {
@@ -1373,4 +1428,35 @@ extension SharedStateTests {
         #expect(levelsWithinReserve(damage, gained: 42, wanted: 10, cash: held - 1, held: held, allowance: .infinity) == 0)
         #expect(levelsWithinReserve(damage, gained: 42, wanted: 0, cash: 1e12, held: held, allowance: .infinity) == 0)
     }
+}
+
+extension SharedStateTests {
+@Suite struct PresetsReadAgainTests {
+    // The Mac app saves the presets during a capture. Read once at the start, they were bought by to its end, while
+    // their perks were read from the file before each battle.
+    @Test func thePresetsFileSavedDuringARunIsReadAgainAsABattleBegins() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("presets-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: file) }
+        try Data(#"{ "Farm": { "buy": [] } }"#.utf8).write(to: file)
+        // (Choosing a preset tells the apps: what they were told is put back.)
+        let factsWas = remoteFacts.withLock { $0 }
+        defer { remoteFacts.withLock { $0 = factsWas } }
+        let state = UpgradeState(table: sdkTable, presets: try loadPresets(file.path, table: sdkTable), asked: "Farm", exportPath: nil)
+        state.presetsFile = (file.path, modifiedAt(file.path))
+        // Not written since: nothing is read.
+        #expect(!state.readPresetsAgain() && state.presets.keys.sorted() == ["Farm"])
+        try Data(#"{ "Farm": { "buy": [{ "stat": "Damage", "to": "max" }] }, "Push": { "buy": [] } }"#.utf8).write(to: file)
+        try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(5)], ofItemAtPath: file.path)
+        state.newBattle()
+        #expect(state.presets.keys.sorted() == ["Farm", "Push"] && state.presets["Farm"]?.buy.count == 1)
+        #expect(state.preset?.buy.count == 1)
+        // A file the tool cannot take leaves them as they were.
+        try Data("{ not json".utf8).write(to: file)
+        try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(10)], ofItemAtPath: file.path)
+        #expect(!state.readPresetsAgain() && state.presets.keys.sorted() == ["Farm", "Push"])
+        // Presets given outright (no file) are never read again.
+        let given = UpgradeState(table: sdkTable, presets: [:], asked: "auto", exportPath: nil)
+        #expect(!given.readPresetsAgain())
+    }
+}
 }

@@ -249,8 +249,17 @@ func pauseForWork(_ what: String) -> PausedForWork {
 /// The end of a trip paused for work: the modal closed if it is open, and the speed set again
 /// whenever a pause was tried, confirmed or not (`AfterPause`). Gives the outcome, nil when the
 /// speed was left alone; and the seconds the game stood still.
-func resumeAfterWork(_ paused: PausedForWork, what: String) -> (back: SpeedOutcome?, pausedSeconds: Double) {
-    guard !stopRequested, AfterPause.step(pause: paused.pause) == .setSpeedAgain else { return (nil, paused.since.seconds()) }
+/// `toolsOwn`: the pause was the tool's (a visit, a card swap), not the player's, which says itself how it is left.
+func resumeAfterWork(_ paused: PausedForWork, what: String, toolsOwn: Bool = true) -> (back: SpeedOutcome?, pausedSeconds: Double) {
+    guard !stopRequested, AfterPause.step(pause: paused.pause) == .setSpeedAgain else {
+        // A stop that came while the game stood paused for the tool: it is left as it is, which is paused, and that
+        // is said. (Not said until 2026-12-27: a capture stopped during a visit to the upgrades, which the game stands
+        // still for a tenth of a battle or more, left the battle at x0.0 with nothing to tell the player why.)
+        if toolsOwn, stopRequested, AfterPause.step(pause: paused.pause) == .setSpeedAgain {
+            print(timePrefix(stamp()) + warning("Stopped while the game was paused \(what): the game is left paused, at x0.0. Set its speed in the game, or start a capture, which sets it."))
+        }
+        return (nil, paused.since.seconds())
+    }
     let closed = closeModalQuick()
     let asked = speedToSet()
     let back = setSpeedQuick(asked, from: closed, bare: true)

@@ -172,6 +172,7 @@ const argTypes: Record<keyof CommandArgs, (value: unknown) => boolean> = {
   on: (value) => typeof value === 'boolean',
   what: (value) => typeof value === 'string',
   without: (value) => Array.isArray(value) && value.every((each) => typeof each === 'string'),
+  withSwitches: (value) => typeof value === 'boolean',
   upgrades: (value) => typeof value === 'string',
   name: (value) => typeof value === 'string',
   tier: (value) => typeof value === 'number' && Number.isInteger(value),
@@ -211,10 +212,12 @@ export function safeKey(id: string): string {
   return id.replace(/[.#$/\[\]]/g, '_');
 }
 
-/// The speed a command may ask for: the game's own range, in halves.
+/// The speed a command may ask for: the game's own range, in halves. One over the fastest it goes by halves (x6.0,
+/// with the speed perk) is the control's top, which is no half (x6.1 on 2026-12-27): it is kept, to the tenth the
+/// game writes, as the tool keeps it (`speedAsked` in RemoteCommands.swift).
 export function speedAsked(value: unknown): number | null {
   if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0 || value > 100) return null;
-  return Math.round(value * 2) / 2;
+  return value > 6 ? Math.round(value * 10) / 10 : Math.round(value * 2) / 2;
 }
 
 /// The tier a command may ask for.

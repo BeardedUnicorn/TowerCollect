@@ -206,6 +206,12 @@ a probe's tap.
 `./capture --observe` is the run that drives the game with nothing sent: it goes through every
 step, and each tap it would make is written down as not sent. The game does not answer a tap it
 did not get, so it shows what the tool would do first on each screen it meets, not a battle played.
+Two things it needs to be of use beside a battle (learned 2026-12-27, on a battle played by hand): `--no-setup`,
+because the set-up opens the Wave Info panel, cannot, and ends the run eight seconds in; and `--no-remote`,
+because with an agent running it is told to it as any capture is, which stops the agent's viewer and, when the
+observer ends, sends the phone "The capture stopped". With both it reads the battle screen for as long as it is
+left (the health bar, the game's export at each writing, a gem as it shows) and writes the taps it would have
+made; no row of `readings.csv` comes of it, since no panel opens.
 
 A test puts a run of screens in the game's place (`withScriptedGame`) and reads the taps back.
 The screens are word lists, or kept pictures of the whole window read as a look reads them; they go

@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { BattleSummary, RunSummary } from '@towercollect/protocol';
-import { daysOf, earnedBy, earnedIn, folderTime, gameLength, localMidnight, nextMidnight, recordedStretches } from '@towercollect/protocol/days';
+import { daysOf, earnedBetween, earnedBy, earnedIn, folderTime, gameLength, localMidnight, nextMidnight, recordedStretches } from '@towercollect/protocol/days';
 
 const hour = 3_600_000;
 /// Noon on 14 December 2026, by this machine's clock, and that day's midnight.
@@ -19,6 +19,23 @@ const run = (battles: BattleSummary[], more: Partial<RunSummary> = {}): RunSumma
   id: 'r', folders: ['r'], started: battles[0]?.began ?? 0, lastAt: battles.at(-1)?.lastAt ?? 0, battles, restarts: 0, live: false, ...more,
 });
 const near = (got: number, wanted: number) => assert.ok(Math.abs(got - wanted) <= 1e-6 * Math.max(1, Math.abs(wanted)), `${got} is not ${wanted}`);
+
+test('a battle the Mac slept through has its coins after the sleep, and one the tool was stopped in has them through it', () => {
+  // From 22:00, the Mac asleep from 23:00 to 07:00, ended at 09:00: three hours by the game's clock, which stands
+  // while the Mac sleeps (2026-12-22: 17,033.27 s before a sleep of five hours, 17,033.67 after).
+  const began = midnight - 2 * hour, slept: [number, number] = [midnight - hour, midnight + 7 * hour], end = midnight + 9 * hour;
+  const course: Array<[number, number, number]> = [[100, 100, 1800], [200, 400, 2 * 3600], [300, 900, 3 * 3600]];
+  const asleep = earnedBy(battle(began, end, { coinsValue: 900, realTime: '3h 0m 0s', gaps: [slept], course }));
+  // Two hours in is an hour after the sleep, at 08:00. (It was 00:00, in the middle of it.)
+  assert.equal(asleep.coins.find(([, coins]) => coins === 400)?.[0], midnight + 8 * hour);
+  // Nothing was earned while the Mac slept, and the last hour's 500 are the morning's.
+  near(earnedBetween(asleep, midnight, midnight + 7 * hour).coins, 0);
+  near(earnedBetween(asleep, midnight + 8 * hour, midnight + 9 * hour + 1).coins, 500);
+  // The tool stopped for those hours, and the game went on: eleven hours by its clock. Nothing is moved.
+  const longer: Array<[number, number, number]> = [[100, 100, 1800], [200, 400, 6 * 3600], [300, 900, 11 * 3600]];
+  const stopped = earnedBy(battle(began, end, { coinsValue: 900, realTime: '11h 0m 0s', gaps: [slept], course: longer }));
+  assert.equal(stopped.coins.find(([, coins]) => coins === 400)?.[0], began + 6 * hour);
+});
 
 test('a day is from this machine\'s midnight to the next, whatever its length', () => {
   assert.equal(new Date(midnight).getHours(), 0);

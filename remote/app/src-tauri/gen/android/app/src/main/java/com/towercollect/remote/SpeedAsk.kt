@@ -31,9 +31,13 @@ data class SpeedAsk(val speed: Double, val step: Step, val at: Long, val run: St
         /** A speed picked longer ago than this is not set: a tap must never come long after what it was meant for. */
         const val PICKED_FOR = 60_000L
 
-        /** The speeds there are to pick, as the app's Live screen has them. */
+        /**
+         * The speeds there are to pick, as the app's Live screen has them: by halves, and one past the fastest the
+         * game goes by halves (x6.0, with the speed perk), which asks for its top. The top is no half (x6.1 on
+         * 2026-12-27): asked for more than it has, the game gives the most it has.
+         */
         private const val LEAST = 0.5
-        private const val MOST = 10.0
+        const val MOST = 6.5
         private const val BY = 0.5
 
         /** The speed the run keeps to, where it can be told another: null otherwise, and when the Mac has not been heard of for too long. */
@@ -43,11 +47,20 @@ data class SpeedAsk(val speed: Double, val step: Step, val at: Long, val run: St
             return WidgetStore.number(run, "speed").takeIf { WidgetStore.text(run, "state") in listOf("capturing", "paused", "starting") }
         }
 
-        /** The next speed up or down from one, or null past the last. */
+        /**
+         * The next half up or down from a speed, or null past the last. A speed that is no half is the game's top
+         * (x6.1 with the speed perk): down from it is the half under it, x6.0, and there is nothing over it. (A half
+         * further and rounded until 2026-12-27: down from x6.1 was x5.5, and up x6.5.)
+         */
         fun next(speed: Double, up: Boolean): Double? {
-            val next = Math.round((if (up) speed + BY else speed - BY) / BY) * BY
+            val halves = speed / BY
+            if (up && Math.abs(halves - Math.rint(halves)) > 0.02) return null
+            val next = if (up) Math.rint(halves) * BY + BY else Math.ceil(halves - 0.02) * BY - BY
             return next.takeIf { it in LEAST..MOST }
         }
+
+        /** Whether a speed picked asks for the game's top: more than it has by halves. */
+        fun isTop(speed: Double) = speed > MOST - 0.01
 
         /** What is asked for after a tap of − or +: null when that comes back to the speed there is. */
         fun pressed(ask: SpeedAsk?, up: Boolean, summary: JSONObject?, now: Long): SpeedAsk? {

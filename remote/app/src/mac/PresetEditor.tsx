@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, 
 import type { RunSummary } from '@towercollect/protocol';
 import { triedOf, type PresetStat, type PresetsRead, type PresetsSaved, type PresetTried, type Tried } from '@towercollect/protocol/presets';
 import { count, figure } from '../blocks/format';
-import { Chevron, ConfirmButton, EmptyState, Fold, Icon, Notice, Page, Panel, Setting, Sheet, Skeleton } from '../ui';
+import { Chevron, ConfirmButton, EmptyState, Fold, Icon, Notice, Page, Panel, Setting, Sheet, Skeleton, Switch } from '../ui';
 import { whenOf } from './clock';
 import { addEntry, changedPresets, copyPreset, entriesOf, fileOf, goalOf, levelOf, listOf, moveEntry, nameTaken, perksOf, presetIn, presetNamesIn, removeEntry, removePreset, setEntry, setField, setPerks, statNamed, statsOf, textOf, withField, withGoal, wrongWith, type Fields, type Goal, type Json, type PerkList, type PresetFile } from './presetEdit';
 
@@ -55,6 +55,10 @@ function NumberField({ value, label, onChange, min = 0, max, none, late }: {
     const next = number === null ? null : Math.min(max ?? number, Math.max(min, number));
     setTyped(next === null ? '' : String(next));
     if (next !== value) onChange(next);
+    // A place is the row's own, which the move does not change: the field says it again. (Left saying the number
+    // typed, "1" in the third row, it moved whatever stood in that row to the top when it was next left; until
+    // 2026-12-27.)
+    if (late) setTyped(shown);
   };
   return <input className="number-field" inputMode="numeric" aria-label={label} placeholder={none} value={typed} onChange={(event) => typing(event.target.value)} onBlur={take} onKeyDown={(event) => { if (event.key === 'Enter') take(); else if (event.key === 'Escape') setTyped(shown); }} />;
 }
@@ -146,7 +150,7 @@ function BuyList({ entries, stats, wrongAt, onMove, onEntry, onAdd, onRemove }: 
           <li key={at} className={rowClass(at) + (wrong ? ' wrong' : '')}>
             <button {...handle(at)} aria-label={`move ${name}, ${at + 1} of ${entries.length}`}><Icon name="grip" /></button>
             <NumberField late label={`place of ${name}`} value={at + 1} min={1} max={entries.length} onChange={(to) => { if (to !== null && to - 1 !== at) onMove(at, to - 1); }} />
-            <Pick label={`upgrade ${at + 1}`} value={name} wrong={!stat} onChange={(next) => {
+            <Pick label={`upgrade ${at + 1}`} value={stat?.name ?? name} wrong={!stat} onChange={(next) => {
               const other = statNamed(stats, next);
               // (A level beyond the other's highest would be refused.)
               onEntry(at, { ...(level !== null && other && level > other.max ? withGoal(entry, goal, other.max) : entry), stat: next });
@@ -191,6 +195,11 @@ function Settings({ name, preset, cards, onField }: { name: string; preset: Fiel
             </div>}
           </div>
         )}
+        {/* A tournament's own preset ("tournament": true; the tool's since 2026-12-24). Until 2026-12-27 the editor showed
+            nothing of it: which preset a tournament was bought for by could be seen, and changed, in the file alone. */}
+        {!without && <Setting label="For tournaments" hint="Every tournament is bought for by this preset, whatever cards are in use. One preset only">
+          <Switch label="bought by in a tournament" on={preset.tournament === true} onChange={(on) => onField('tournament', on ? true : undefined)} />
+        </Setting>}
         <Setting label="Free upgrades counted on" hint="Levels expected free within this many waves are not bought"><NumberField label="waves of free upgrades counted on" value={whole('freeHorizonWaves') ?? 0} onChange={(next) => onField('freeHorizonWaves', next ?? 0)} /></Setting>
         <Setting label="Buy every" hint="Waves between two visits; empty: only when the game writes its export"><NumberField label="waves between visits" none="export" min={1} value={whole('everyWaves')} onChange={(next) => onField('everyWaves', next ?? undefined)} /></Setting>
         <Setting label="Cash never spent" hint="A number, or as the game writes it: 1.00M"><WordField label="cash never spent" value={String(preset.keepCash ?? 0)} onChange={(next) => onField('keepCash', next === '' ? 0 : /^\d+(\.\d+)?$/.test(next) ? Number(next) : next)} /></Setting>
@@ -324,6 +333,8 @@ export function PresetEditor({ desk, draft: [draft, setDraft], cards, history, c
     const names = presetNamesIn(file);
     setDraft({ read, before: file, now: file, name: name && names.includes(name) ? name : names[0] ?? '' });
   }, [desk, setDraft]);
+  // The draft as it stands now, for what is asked of the tool and answered later (`save`).
+  const latest = useRef(draft);
   // Read as the editor is opened, but never over changes that are not saved.
   const dirty = draft ? textOf(draft.now) !== textOf(draft.before) : false;
   const first = useRef(true);
@@ -349,6 +360,7 @@ export function PresetEditor({ desk, draft: [draft, setDraft], cards, history, c
       </Page>
     );
   }
+  latest.current = draft;
   const { now, name, read } = draft;
   const names = presetNamesIn(now), preset = presetIn(now, name), entries = entriesOf(preset);
   const edit = (next: PresetFile, as = name) => setDraft({ ...draft, now: next, name: as, said: undefined, saved: undefined });
@@ -359,9 +371,12 @@ export function PresetEditor({ desk, draft: [draft, setDraft], cards, history, c
     const text = textOf(now);
     const answer = await desk.save(text, read.stamp);
     setBusy(false);
-    if (answer.ok) setDraft({ read: { ...read, text, stamp: answer.stamp, missing: undefined }, before: now, now, name, saved: { backup: answer.backup } });
+    // What was changed while the tool read the file through (some seconds) stands, as changes not saved yet. (Until
+    // 2026-12-27 the draft as it was at the press took its place, and they were gone under "Saved".)
+    const since = latest.current ?? draft;
+    if (answer.ok) setDraft({ ...since, read: { ...since.read, text, stamp: answer.stamp, missing: undefined }, before: now, said: undefined, saved: { backup: answer.backup } });
     // The preset it is in is shown, with the entry marked.
-    else setDraft({ ...draft, said: answer, saved: undefined, name: answer.preset && names.includes(answer.preset) ? answer.preset : name });
+    else setDraft({ ...since, said: answer, saved: undefined, name: answer.preset && names.includes(answer.preset) ? answer.preset : since.name });
   };
   const copy = copying === null ? null : nameTaken(now, copying);
   return (
@@ -381,7 +396,7 @@ export function PresetEditor({ desk, draft: [draft, setDraft], cards, history, c
         </Notice>
       )}
       {failed && <Notice>{sentence(failed)}</Notice>}
-      {draft.saved && <Notice tone="good">Saved. {draft.saved.backup ? `The file as it was is kept as ${draft.saved.backup}. ` : ''}{capturing ? 'The capture that is running goes on with the presets it was started with: the next run has these.' : 'The next run buys by these.'}</Notice>}
+      {draft.saved && <Notice tone="good">Saved. {draft.saved.backup ? `The file as it was is kept as ${draft.saved.backup}. ` : ''}{capturing ? 'The capture that is running takes these up at its next battle: the battle in hand is bought for as it was.' : 'The next run buys by these.'}</Notice>}
       {wrong > 0 && <Notice>{wrong === 1 ? 'One entry' : `${wrong} entries`} cannot be saved as {wrong === 1 ? 'it stands: it is' : 'they stand: they are'} marked in {names.filter((each) => entriesOf(presetIn(now, each)).some((entry) => wrongWith(entry, read.stats))).join(', ')}.</Notice>}
       <div className="preset-names" role="tablist" aria-label="presets">
         {names.map((each) => <button key={each} type="button" role="tab" aria-selected={each === name} className={'chip' + (each === name ? ' on' : '')} onClick={() => setDraft({ ...draft, name: each })}>{each}{changed.includes(each) && <i className="edited" role="img" aria-label="changed" />}</button>)}

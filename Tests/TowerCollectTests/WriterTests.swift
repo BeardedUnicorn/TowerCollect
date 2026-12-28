@@ -89,6 +89,42 @@ extension SharedStateTests {
         #expect(rows().allSatisfy { $0["driverBattle"] == nil })
     }
 
+    /// A battle that ended at wave 1 is followed by one whose first row is wave 1 too: by the tier and the wave
+    /// alone that row was a second look at a wave already written, and was dropped with its picture.
+    @Test func theFirstRowOfABattleIsWrittenThoughTheLastRowWasOfItsTierAndWave() {
+        see(wave(1), trip: nil, battle: 1)
+        var context = RowContext(battle: 2)
+        context.begunAfterEnd = true
+        recordOncePerWave(wave(1), capturedAt: "2026-01-01T00-01-00", path: "\(outDir)/again.png", trip: nil, context: context)
+        recordOncePerWave(wave(2), capturedAt: "2026-01-01T00-02-00", path: "\(outDir)/w2.png", trip: nil, context: context)
+        #expect(rows().map { $0["panelWave"] as? Int } == [1, 1, 2])
+        #expect(rows().map { $0["battle"] as? Int } == [1, 2, 2])
+        // A second look at the same wave of the same battle is still one row.
+        recordOncePerWave(wave(2), capturedAt: "2026-01-01T00-02-30", path: "\(outDir)/w2b.png", trip: nil, context: context)
+        #expect(rows().count == 3)
+    }
+
+    /// stats.csv counts a battle by a lower wave alone: one the rows count with no wave lower left its lines
+    /// one behind to the run's end.
+    @Test func statsLinesSayTheRowsBattleAfterABattleBegunWithNoLowerWave() throws {
+        see(wave(1), trip: 1, battle: 1)
+        statsRead(stats(1, total: 10), trip: 1, capturedAt: "t", name: "n", path: nil)
+        tripFinished(1)
+        var context = RowContext(battle: 2)
+        context.begunAfterEnd = true
+        recordOncePerWave(wave(2), capturedAt: "2026-01-01T00-01-00", path: "\(outDir)/w2.png", trip: 2, context: context)
+        statsRead(stats(2, total: 5), trip: 2, capturedAt: "t", name: "n", path: nil)
+        tripFinished(2)
+        recordOncePerWave(wave(3), capturedAt: "2026-01-01T00-02-00", path: "\(outDir)/w3.png", trip: 3, context: context)
+        statsRead(stats(3, total: 9), trip: 3, capturedAt: "t", name: "n", path: nil)
+        tripFinished(3)
+        let header = statsCsvHeader.split(separator: ",").map(String.init)
+        let battle = try #require(header.firstIndex(of: "battle"))
+        let column = try String(contentsOfFile: statsCsvPath, encoding: .utf8).split(whereSeparator: \.isNewline)
+            .map { String($0.split(separator: ",", omittingEmptySubsequences: false)[battle]) }
+        #expect(column.last == "2")
+    }
+
     /// A title misread lower is no end: the driver counts a battle, and the rows do not follow it.
     @Test func aBattleTheDriverCountedWithNoEndDoesNotMoveTheRows() {
         see(wave(5), trip: nil, battle: 1)

@@ -46,14 +46,19 @@ A speed the game does not offer (x6.0 without the perk) is asked for once a batt
 goes back to the most it offered (since 2026-12-16), in a tournament, or elsewhere until the list of
 perks has the speed perk. With `--no-perk-list` it is asked for each time, as before.
 
-Once the list of perks has "Increase Max Game Speed", the game is set from x5.0 to x6.0, the
-fastest it then goes by halves (from x4.5 or less, if it had been slowed as above), and each pause
-of the tool's puts it back to that. The next battle starts at `--speed`. `gameSpeedRaised` in
+Once the list of perks has "Increase Max Game Speed", the game is set from x5.0 to the fastest it then goes
+(from x4.5 or less, if it had been slowed as above), and each pause of the tool's puts it back to that. The perk
+adds x1.00 and a part more by the Standard Perks Bonus lab, and the control gives that part as one last click
+over x6.0: x6.1 with the lab at x1.14. Since 2026-12-27 the tool goes to x6.0 and then presses "+" for as long
+as the figure rises, and tells the apps the top it found (`gameSpeedTop` in the status), which their steppers end
+at. The next battle starts at `--speed`. `gameSpeedRaised` in
 `events.jsonl` says when. A run asked to go slower than x5.0 (by `--speed`, or from the phone), or
 started with `--no-perk-list`, is left at its speed. A run started with `--keep-speed` (start
 monitoring, and each time `./capture` starts it again) is raised from any speed it found: that may
 be the tool's own, a step the governor took before a relaunch or the x5.0 a set-up left, and a
-battle found at x6.0 goes on there. A speed asked from the phone since holds it, as `--speed` does.
+battle found at x6.0 goes on there. A battle found at the x1 the run before had slowed it to for Demon Mode's
+watch goes on at the speed it was slowed from, once the watch is over (since 2026-12-27: the folder carried on
+says so, `demonModeSpeed`). A speed asked from the phone since holds it, as `--speed` does.
 The speed is the one shown before the first pause, also when the modal or a pop-up was over the
 control: a capture stopped in the middle of a film leaves the modal open.
 
@@ -190,7 +195,8 @@ box did not answer), with a `battleNotStarted` event (`why`, `screen`).
 (`battle-ended-<time>.png`), clicks RETRY, sets the new battle up and carries on in the same
 folder. A new battle's waves start again from 1 in `readings.jsonl`; `events.jsonl` has a
 `battleEnded` line (wave, tier, what killed the tower) and a `battleStarted` line between them.
-The run then only ends when it is stopped, by End battle (since 2026-12-16), or after `--hours`.
+The run then only ends when it is stopped, by End battle (since 2026-12-16), or after `--hours`, which are of the run
+and not of each start of the tool `./capture` makes (since 2026-12-27).
 A Dissonant run is not made again (since 2026-12-17): its boost goes by the best wave its tab has
 reached on the tier, so a second that gets no further gives nothing. A usual battle on its tier comes
 after it, by HOME and the main menu, with the card preset there was before it. One ended for a
@@ -272,14 +278,18 @@ A perk is named as `perks.json` has it, or with your own figures as the game wri
 them at the main menu, after the cards, before each battle it starts from there: it opens PERKS, takes out the
 bans that are not wanted and puts in those that are, and drags the rows of Auto Pick into place. As many are used as
 the labs allow (Ban Perks, Auto Pick Ranking), counted on the screen: those further down each list wait for the next
-level. One the game does not list (a weapon's perk without the weapon) gives its place to the next. A list left out is left as the game has it,
+level, and since 2026-12-27 the log, the `perksSet` event (`banSlots`, `rankSlots`) and the apps say how many fitted
+("3 of 4 bans fit the Ban Perks lab"). One the game does not list (a weapon's perk without the weapon) gives its place to the next. A list left out is left as the game has it,
 and so is everything with a preset that has no `"perks"`. First Perks and the Auto Pick Perks setting are never touched; with Auto Pick off the
 ranking does nothing, and the log says so.
-Which preset it is goes by the card preset in use, read off the Cards screen, or by the kind of a Dissonant run. What
+Which preset it is goes by the card preset in use, read off the Cards screen, or by the kind of a Dissonant run; one named
+from the apps (for the run, or since 2026-12-27 with the battle asked for: a start from Start or the queue carries it, and
+the tool keeps it for that battle) is that one, also in a run that buys nothing. What
 the game has is read off the PERKS box, not from the export, which may be from before you changed something; with nothing to change
 nothing is tapped in it. A battle by RETRY starts on the perks the last one had: where the export says they are not the
-preset's, the tool goes by HOME instead. A tournament has no perks, and none are set for one. If they cannot all be set the battle is started all
-the same: it is said in the log, and in the `perksSet` event. Since 2026-12-25 the apps show it too, under Upgrades among the run's
+preset's, the tool goes by HOME instead; so it does, since 2026-12-27, from an end box it finds as it starts. A tournament has no perks, and none are set for one. If they cannot all be set the battle is started all
+the same: it is said in the log, and in the `perksSet` event. The battle after such a try is left to RETRY, the one after that is tried again,
+and after three tries running that failed they are left for the rest of the run (since 2026-12-27). Since 2026-12-25 the apps show it too, under Upgrades among the run's
 controls: the perks of the preset in use, and whether they were set as it has them, not all of them (with the reason), or not by the
 tool in this run ([remote.md](remote.md), "The Mac app").
 `./capture --perks-set "Dissonant Utility"` sets those of that preset and starts nothing.
@@ -288,8 +298,11 @@ A preset may also have one card swapped for another in the battle, once Demon Mo
 on (`"lateSwap"`, since 2026-12-26); not both: see "A card swapped after Demon Mode" and "A card swapped from a wave on".
 
 A preset named on the command line that is not in the file ends the run before it starts, and so
-does a key the tool does not know (`"fromwave"` for `"fromWave"`), in a preset or an entry. Keys
-that start with `_`, and `notes` and `why`, are yours.
+does a key the tool does not know (`"fromwave"` for `"fromWave"`), in a preset or an entry. That is
+with `--upgrades` asked for. Where buying is only on by default (the apps' starts name no preset for
+"auto") a file the tool cannot take does not end the run: it goes on, buys nothing and sets no perks,
+and says so once in the log. The Mac app's editor has the tool read a file through before it is saved.
+Keys that start with `_`, and `notes` and `why`, are yours.
 
 A preset is a list in priority order: an upgrade (as the Workshop names it) and the in-run level
 to take it to, or `max`, and if wanted the wave it waits for. On each visit the entries are bought
@@ -358,9 +371,12 @@ rewrites it every five minutes, in a battle too, with every stat's in-run level,
 levels, the cash and the card preset in use. The tool only reads it. To those levels it adds what
 it has bought since, and on the panel it checks each card's price against them (below).
 
-**Free upgrades.** They land every wave on any upgrade not yet at its highest. The export says how
-many each stat has had this battle, so the tool knows each stat's rate: levels it is expected to
-get free within the preset's `freeHorizonWaves` are not bought.
+**Free upgrades.** They land every wave on any upgrade not yet at its highest. The export says each stat's
+level and how many free levels each tab has had this battle, and the tool knows what it bought: a stat's gain
+less that is what it had free, and so its rate, and levels it is expected to get free within the preset's
+`freeHorizonWaves` are not bought. A battle the tool took over part-way (a start over a battle in hand, or by
+`./capture` after a crash) has levels bought before it that it does not know of: there, since 2026-12-27, the
+stats of a tab are counted no more free levels between them than the game counts for the tab.
 
 **Prices.** At the x1 multiplier a card's price is one level's. It goes by the levels the stat has
 gained in this battle, free or bought, not by its level: Damage at Workshop 805 costs $10 for its
@@ -927,7 +943,9 @@ lab is not researched it is off, and said once (`barrageOff`). A picture is kept
 (`barrage-<time>.png`, `barrage-after-<time>.png`) and `barrageTap` says why it was tapped and what the button showed
 after; two taps at the most. Only that frame is tapped. Not seen in a battle: nothing had pressed the button in any run
 kept, so what it shows once pressed, during an Intro Sprint or with the recharge lab is not known, nor what 20 missiles do
-to a Tier 15 boss. That is in rows each wave's film already reads: Damage / Smart Missiles and Enemies Destroyed By /
+to a Tier 15 boss. Nor whether its going moves Demon Mode's button a place to the left while Demon Mode runs: Nuke's watch
+looks for Demon Mode's horns where its button was tapped, and would then take it for over (noted 2026-12-27; the first
+battle with `--barrage-on-boss`, Demon Mode and Nuke together is the one to look at). That is in rows each wave's film already reads: Damage / Smart Missiles and Enemies Destroyed By /
 Smart Missiles, in the sweeps either side of the tap. `--find-demon` says where the button is in a kept picture.
 
 **The order of the life saves** (since 2026-12-26, `LifeSaves.swift`). The game answers a hit that would end the tower
@@ -984,7 +1002,7 @@ tap (`demon-<time>.png`, `demon-after-<time>.png`), and `demonModeTap` says why 
 line that follows, with `byTool`, confirms it. With no button for three seconds while the battle
 is in sight (the card is not in the preset, or Demon Mode was tapped by hand), that Second Wind is
 given up. When neither the bar nor the button shows for two seconds (the battle has ended, a
-pop-up), the run's own looks have the screen for three seconds before the watch goes on.
+pop-up), the run's own looks have the screen.
 
 The card preset in use decides whether it can work at all: the game's export says which cards are
 in use (`CardActive`), and `cards.json` (written by `./capture` from TheTowerSDK, with `names.ts`)
@@ -1091,10 +1109,8 @@ Land Mine Stun is the community's advice against them for a tower with no Wall. 
 ## A battle lost behind the modal
 
 When the tower dies with the modal open, the GAME STATS box comes up *under* the modal: the
-background goes a little darker and the modal goes on showing the last wave. So when the title
-has shown one wave for three waves' worth of time (21 seconds at x5; never less than 20), the
-tool closes the modal and looks. If the battle has ended it stops, or restarts with
-`--auto-restart`, and keeps the screenshot that showed the modal as
-`ended-under-modal-<time>.png`. If the battle is still on (the game is paused, or running slower
-than `--speed`) it opens the modal again and waits twice as long before the next such look, up
-to five minutes.
+background goes a little darker and the modal goes on showing the last wave. Since 2026-12-05 the
+tool is at home on the battle screen with the modal closed, and opens it for the few seconds of a
+wave's film: the box a battle ends on is seen where it comes up, and nothing looks behind the modal
+any more ([changelog.md](changelog.md), 2026-12-05, has how it did). A folder of before then may
+have an `ended-under-modal-<time>.png`.

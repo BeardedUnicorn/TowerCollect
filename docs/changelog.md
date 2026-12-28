@@ -6,6 +6,103 @@ until then is moved here, in the words it had there, under the page and the head
 under. A note that says how to read a file an older run left (a column or an event no longer
 written) stays in `files.md`, beside the file.
 
+## 2026-12-27
+
+- **[remote.md](remote.md), "The Mac app"** (the Perks row)**.** From 2026-12-25 to 2026-12-27 both apps said of every upgrade preset
+  that it "names no perks", and that the game's were left as they are, whatever the tool had set: the catalog's `upgradePresetPerks`
+  was in the tool's and the agent's telling and not in what either app read of it. With that put right the row still said "4 banned,
+  11 ranked. Set as the preset has them" of a Farm three of whose bans and seven of whose ranks the labs had room for.
+- **[driving.md](driving.md), "Buying upgrades"** (a preset's perks)**.** Until 2026-12-27 a start said no upgrade preset. The agent
+  sent it apart: from the queue once the battle had begun, by when its perks had been set at the main menu from the preset of the
+  battle before; from Start at once, so that the battle in hand was bought by the next battle's list. In a run started with buying
+  off a preset named from the apps never reached the perks. One try at the perks that did not finish left every later battle of the
+  run to RETRY, and an end box found as the tool started was RETRYed whatever its perks.
+
+- **[remote.md](remote.md), "Start"** (setups)**.** Until 2026-12-27 a setup saved with every switch on, picked on Start, left
+  the device's switches as they stood: the database keeps no empty list, and "nothing left out" came back as nothing said.
+- **[remote.md](remote.md), "Upgrade presets"** (the editor)**.** Until 2026-12-27 an entry moved by its number left that number
+  in the row's field, and the field moved whatever stood there when it was next left; what was changed while a save was being
+  checked was written over by the draft as it stood at the press.
+- **[remote.md](remote.md), "The Mac app"** (Best wave, vs usual)**.** Until 2026-12-27 a run was all of its last battle's tier and
+  kind: a queue of Tier 1 and then Tier 9 gave Tier 9 the best wave of Tier 1.
+
+- **[driving.md](driving.md), "The speed"** (the speed perk)**.** Until 2026-12-27 a battle with "Increase Max Game Speed" was set
+  to x6.0, "the fastest it then goes by halves": the part of the perk over x1.00 was taken for out of reach. Asked for x6.5 from the
+  Mac app on 2026-12-27, the game stood at x6.1. At x6.1 each way back from a pause was two bursts of clicks (eleven, then one a
+  second later), x6.1 counting as a fifth of a step. A speed asked for was rounded to a half by the agent and the tool, the apps'
+  steppers went by halves to x10 (from x6.1, one press gave x5.5 or x6.5), and Start took the speed of the run in hand, or of the
+  last one after it had ended, for its own: x6.0 after the perk, x1.0 while Demon Mode was waited for. A `--keep-speed` run started
+  again during that wait kept x1.0 for the rest of the battle and for every battle after it.
+
+- **[driving.md](driving.md), "Auto-restart" and "Text recognition".** Until 2026-12-27 a look the recogniser gave nothing for,
+  on the box a battle ended on, was taken for the box having gone: RETRY was said to be tapped with nothing tapped, a battle
+  was waited for ten minutes, and the run ended with a status `./capture` does not start it again for. `--hours` was counted
+  from each start of the tool. A run started again during a tournament it had entered stopped at the tournament's box,
+  auto-restart or not, and a battle the tool had only seen begin let one queued with `--tier` go at the next start.
+- **[driving.md](driving.md), "Second Wind and Demon Mode".** Until 2026-12-27 the three seconds after which the watch gives a
+  Second Wind up for want of a button, or taps with the bar unread, were started again with every stretch at home, which is a
+  second: neither came, and it was thirty seconds without the button that gave one up. In a lean battle, with Demon Mode tapped
+  in the wave Second Wind was seen on the bar, the next film was fifty waves on, and Nuke's watch, which goes by the film's
+  count of Second Wind, did not start.
+
+- **[driving.md](driving.md), "Buying upgrades"** (free upgrades, the card preset)**.** Until 2026-12-27 a stat's free levels were its
+  gain less what this start of the tool had bought: a capture begun over a battle in hand, or started again by `./capture`, took
+  every level bought before it for free, and passed rungs over as left to free upgrades for the rest of the battle. After the tool
+  had switched the card preset, or gone back to the farm's after a Dissonant run, the battle was bought for by what the export
+  written before the switch said was in use, for up to five minutes, and the apps were told that one was in use.
+
+- **[files.md](files.md)** (`readings.jsonl`, `stats.csv`)**.** Until 2026-12-27 the first row of a battle was dropped, and its
+  picture deleted, where the last row written was of the same tier and wave (a battle that ended at wave 1, and the next one's
+  wave 1). After a battle the rows counted with no wave lower (begun after an end that was seen), `stats.csv`'s `battle` stayed
+  one behind to the run's end; its first line or two of that battle still may.
+
+- **[remote.md](remote.md), "The agent"** (a capture it did not start; what it has told)**.** Until 2026-12-27 a capture started in a
+  terminal, or one that had outlived the agent before, was said to have stopped each time `./capture` started its tool again, stood
+  the queue still until Continue, and had nothing put back that had been switched in it. Every start of the agent told again of each
+  idle lab slot, of the speed-ups ending within the hour and of an idle tower: only what was told of the tournament was kept.
+
+- **[remote.md](remote.md), "Upgrade presets".** Until 2026-12-27 a capture read the presets once, as it started, and bought by those
+  to its end, while it read their perks and a Dissonant run's cards from the file before every battle: a preset changed during a
+  capture had its new perks set and its old list bought by, and one added and named for a battle of the queue was refused. The
+  editor refused an upgrade named as the SDK names it ("Defense Percent"), which the tool takes.
+
+- **[driving.md](driving.md), "Auto-start" and "Auto-restart"** (a start over an end box)**.** Until 2026-12-27 a tool started over the
+  box a battle ended on with its perk list open took it for a battle under a pop-up, closed the list in the set-up, found no speed
+  and ended the run; with ROUND STATS open it waited ten minutes for a battle. After RETRY the cards of the new battle were not
+  known until the game's next export, up to five minutes: a lean farm filmed every wave meanwhile.
+
+- **[dashboard.md](dashboard.md)** (enemies a wave; a run opened from History)**.** Until 2026-12-27 the enemies a count had gained
+  since the last were spread over every wave number between the two, those the Wave Skip card jumped among them: a wave after a
+  skip had half its enemies, and the figures a wave came out about a sixth low. A run opened from History began a battle only at
+  a lower wave or another tier, where History also goes by the rows' own count: the two battles of 2026-12-16 13:21 were one there.
+
+- **[remote.md](remote.md), "All time"** (the runs by the day)**.** Until 2026-12-27 a battle's coins were laid on the wall clock by the
+  game's own seconds counted straight on from its start, and drawn straight from one point of its course to the next. The game's
+  clock stands while the Mac sleeps: a battle from 22:00 with the Mac asleep from 23:00 to 07:00 had the coins of its last hours on
+  the hours after 23:00, some on each of the two days, and the hours of the sleep had a share of the rest.
+
+- **[remote.md](remote.md), "Start"** (with a capture running)**.** Until 2026-12-27 Start sent each switch of gems, Demon Mode and
+  buying that was other than the capture's as a command of its own, before the start: they stood though the start was then refused
+  (a preset that would not be set), and a capture that had said nothing of itself yet was sent none.
+
+- **[remote.md](remote.md), "The Mac app" and "The phone"** (smaller things)**.** Until 2026-12-27: the Mac's log and events stood twice
+  after the line to the agent was lost and found; a History filter kept from before went on hiding runs behind a kind, a tier or a
+  card preset no run had any more (the Mac let go of a tier alone); the dashboard's p and u asked for a pause or a resume whatever
+  the run was doing; the presets' editor showed nothing of `"tournament": true`; the phone's Game speed widget stepped from x6.1 to
+  x5.5, and on up to x10; put right the same day, it still wrote the top asked for as x6.5, and offered a + at x6.1.
+- **[driving.md](driving.md)** (a start from the app; a stop)**.** Until 2026-12-27 a capture started by the agent just after it had
+  set the start's card or Workshop preset read the preset before from the export, for up to five minutes. A battle's last pass of
+  STATS, read after the next battle had been told, was shown as that battle's first; a battle picked in a long run still being
+  read back was let go of. A stop during a visit to the upgrades left the game paused and said nothing of it.
+
+- **[driving.md](driving.md), [files.md](files.md) and [remote.md](remote.md)** (read in the code, not seen on a run)**.** Until 2026-12-27:
+  `summary.json` joined rows and events number to number where the rows' and the driver's counts of battles had parted; the queue's
+  next battle was not handed to a tool that waited for one after `./capture` had started it again; one look of an upgrade list that
+  had not moved was its end, and a stat not found by it was not looked for again that battle; an export not taken at its first
+  reading waited for the next, five minutes on; a tower in danger before Second Wind could have the modal or the perk list put over
+  its bar; and a Dissonant run asked for with `--tier` behind a usual battle was taken for the farm in hand by a tournament asked
+  for after it.
+
 ## 2026-12-26
 
 - **[driving.md](driving.md), "Second Wind and Demon Mode".** Until 2026-12-26 nothing pressed Missile Barrage: its green button was
@@ -372,6 +469,12 @@ written) stays in `files.md`, beside the file.
   $4K left.
 
 ## 2026-12-05
+
+- **[driving.md](driving.md), "A battle lost behind the modal".** Until 2026-12-05 the tool stayed on the modal, and when the
+  title had shown one wave for three waves' worth of time (21 seconds at x5; never less than 20) it closed the modal and looked.
+  If the battle had ended it stopped, or restarted with `--auto-restart`, and kept the screenshot that showed the modal as
+  `ended-under-modal-<time>.png`; if it was still on it opened the modal again and waited twice as long before the next such
+  look, up to five minutes. (The page said so until 2026-12-27.)
 
 - **[driving.md](driving.md), "Gems".** Until 2026-12-05 the tool stayed on STATS: it closed the
   modal to look only when a gem was due by the game's ten-minute rule, looked again after one

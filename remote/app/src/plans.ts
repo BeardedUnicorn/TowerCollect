@@ -14,7 +14,11 @@ export interface Plans {
   alerts: AlertChoices;
 }
 
-const startOf = (start: SetupStart): SetupStart => (start.without === undefined ? start : { ...start, without: list(start.without) });
+/// A start as it was kept. What it is started without is always said: the database keeps no empty list, so one
+/// saved with every switch on comes back with none, and that is "nothing left out", as it is in the queue since
+/// 2026-12-23. (Until 2026-12-27 a setup picked on Start then left this device's switches as they stood: with Buy
+/// upgrades off from an earlier try, a setup saved with all of them on was started --no-upgrades.)
+const startOf = (start: SetupStart): SetupStart => ({ ...start, without: list(start.without) });
 
 export function plansOf(agent: AgentState | null): Plans {
   const said = agent?.plans;

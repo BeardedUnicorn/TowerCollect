@@ -241,7 +241,10 @@ func cardUpgrade(_ card: UpgradeCard, tab: UpgradeTab, table: UpgradeTable) -> U
 /// The tool's in-run upgrades for the run. It belongs to the thread that works the game.
 final class UpgradeState: @unchecked Sendable {
     let table: UpgradeTable
-    let presets: [String: UpgradePreset]
+    private(set) var presets: [String: UpgradePreset]
+    /// The file the presets were read from, and when it was last written as they were: read again when it has been
+    /// written since (`readPresetsAgain`). None for presets given outright (a test's).
+    var presetsFile: (path: String, writtenAt: Date?)? = nil
     /// What --upgrades asked for: a preset's name, or "auto". (The phone may ask for another
     /// during the run: RemoteCommands.swift.)
     var asked: String
@@ -256,6 +259,10 @@ final class UpgradeState: @unchecked Sendable {
     var exportPath: String?
     /// When the export was last read.
     var exportReadAt: Date? = nil
+    /// The export read and not taken (not read through, or not this battle's by its wave): which one, how often
+    /// it has been tried, and when it is read again (`refresh`).
+    var exportNotTaken: (written: Date, tries: Int, notBefore: Date)? = nil
+    static let mostExportTries = 4
     var levels: RunLevels
     var battleBegan: Date? = nil
     /// Cards not found on their tab this battle: a stat not unlocked shows none.
@@ -306,11 +313,36 @@ final class UpgradeState: @unchecked Sendable {
         choose(from: export, announce: false)
     }
 
+    /// Reads the presets file again where it has been written since it was read: at each battle's start, and when a
+    /// preset is asked for that is not among those read. True when it was read. A file the tool cannot take (the Mac
+    /// app's editor has each read through before it is saved, a text editor does not) leaves the presets as they
+    /// were, and says so.
+    ///
+    /// Until 2026-12-27 the presets were read once, as the run started, and the Mac app said so. But the perks and a
+    /// Dissonant run's cards were read from the file before every battle (PerkLoadout.swift, CardLoadout.swift): a
+    /// preset changed during a capture had its new perks set and its old list bought by, and one added and named for
+    /// a battle of the queue was refused ("There is no upgrade preset named …") with nobody told.
+    @discardableResult
+    func readPresetsAgain() -> Bool {
+        guard let file = presetsFile, let written = modifiedAt(file.path), written != file.writtenAt else { return false }
+        presetsFile?.writtenAt = written
+        do {
+            presets = try loadPresets(file.path, table: table)
+            print(timePrefix(stamp()) + paint("Upgrades: the presets were read again, as they were saved during the run.", .dim))
+            return true
+        } catch {
+            print(timePrefix(stamp()) + warning("Upgrades: the presets file was changed and cannot be read (\(error)): the presets stay as they were."))
+            return false
+        }
+    }
+
     /// Picks the preset again: a Dissonant run's own, or with "auto" the one that answers to the card preset in use. A
     /// change is said and recorded (`upgradePreset` in events.jsonl): to another preset, to
     /// none, or from one reason for none to another. The first choice is said by whoever
     /// starts the upgrades.
-    func choose(from export: GameExport?, announce: Bool = true) {
+    func choose(from written: GameExport?, announce: Bool = true) {
+        // (The card preset as it is now, where the tool set or saw it after the export was written: GameMenu.swift.)
+        let export = written?.withCardsNow()
         if let labs = export?.researchLevels, !labs.isEmpty { researchLevels = labs }
         if let enhancements = export?.utilityEnhancements, enhancements.contains(where: { $0 > 0 }) {
             sayOnce("enhancements", paint("Upgrades: the account has utility enhancements; the Cash one raises max interest, which the interest reserve does not count", .dim))
@@ -335,7 +367,8 @@ final class UpgradeState: @unchecked Sendable {
             $0.upgradePresetPerks = remotePerks(of: presets)
         }
         let changed = chosen.preset?.name != preset?.name || (chosen.preset == nil && chosen.why != presetWhy)
-        guard changed else { return }
+        // (The same preset, read again from a file saved since: it has what the file has now, and nothing is said.)
+        guard changed else { if let same = chosen.preset { preset = same }; return }
         let before = preset?.name
         preset = chosen.preset
         presetWhy = chosen.why
@@ -395,6 +428,8 @@ final class UpgradeState: @unchecked Sendable {
     /// when it started it: the export there is at a battle's start is of the battle before.
     func newBattle(at date: Date = Date(), kind: BattleKind = .unknown) {
         self.kind = kind
+        // The presets as the file has them now: saved from the Mac app during the run, they are this battle's.
+        readPresetsAgain()
         // (After a Workshop preset was switched at the main menu, the export before the battle has the
         // preset before: WorkshopPresets.swift.)
         let export = exportPath.flatMap(readExportNow)
@@ -413,15 +448,26 @@ final class UpgradeState: @unchecked Sendable {
 
     /// Reads the export when it has been written since it was last read, and takes its levels if
     /// it is of this battle. True when it did.
-    func refresh(tier: Int?, wave: Int?) -> Bool {
+    ///
+    /// An export that was not taken is read again, a few times: one caught half written cannot be read, and one a
+    /// wave or two ahead of where the driver is does not look like this battle's yet. (Marked as read at its first
+    /// reading until 2026-12-27, either was let go until the game wrote its next, five minutes on. Seen in the code.)
+    func refresh(tier: Int?, wave: Int?, now: Date = Date()) -> Bool {
         if exportPath == nil { exportPath = findGameExport() }
-        guard let path = exportPath, let at = modifiedAt(path), at != exportReadAt else { return false }
+        guard let path = exportPath, let at = modifiedAt(path) else { return false }
+        if at == exportReadAt {
+            guard let again = exportNotTaken, again.written == at, again.tries < UpgradeState.mostExportTries, now >= again.notBefore else { return false }
+        }
         exportReadAt = at
-        guard let export = readExportNow(path) else { return false }
+        func notTaken(after seconds: Double) {
+            exportNotTaken = (at, (exportNotTaken?.written == at ? exportNotTaken!.tries : 0) + 1, now.addingTimeInterval(seconds))
+        }
+        guard let export = readExportNow(path) else { notTaken(after: 1); return false }
         let belongs = exportBelongs(export, battleBegan: battleBegan, tier: tier, wave: wave)
         if belongs, let said = export.battleKind { kind = said }
         choose(from: export)
-        guard belongs else { return false }
+        guard belongs else { notTaken(after: 15); return false }
+        exportNotTaken = nil
         levels.adopt(export, table: table)
         keepExport(export)
         // The stats the cards showed since the last line, before levels move on.
@@ -498,10 +544,13 @@ var buyingUpgrades: UpgradeState? { driver.buying ? driver.upgrades : nil }
 /// it is found. Thrown: the table or the presets could not be read.
 func loadUpgrades(_ asked: String) throws -> UpgradeState {
     let table = try loadUpgradeTable()
-    let presets = try loadPresets(options.upgradePresets ?? upgradePresetsPath, table: table)
+    let file = options.upgradePresets ?? upgradePresetsPath, written = modifiedAt(file)
+    let presets = try loadPresets(file, table: table)
     let path = findGameExport()
     if path == nil { say(warning("Upgrades: the game's export was not found. Levels start from 0 until it is.")) }
-    return UpgradeState(table: table, presets: presets, asked: asked, exportPath: path, kind: driver.battleKind)
+    let state = UpgradeState(table: table, presets: presets, asked: asked, exportPath: path, kind: driver.battleKind)
+    state.presetsFile = (file, written)
+    return state
 }
 
 /// --upgrades: everything the run needs to buy, or the run ends here saying what is missing.
@@ -698,6 +747,8 @@ func searchCard(_ info: UpgradeInfo, table: UpgradeTable) -> CardSearch {
     if let byMap = cardByMap(info, table: table, now: &now) { return found(byMap) }
     var down = true
     var ends: Set<Bool> = []
+    // Looks running that showed the same cards after a drag.
+    var stoodStill = 0
     var lastJump: Bool? = nil, jumpsTurned = false
     for _ in 0..<16 where !stopRequested {
         let shown = now.panel.cards.compactMap { card in cardUpgrade(card, tab: info.key.tab, table: table).map { (card, $0) } }
@@ -724,7 +775,16 @@ func searchCard(_ info: UpgradeInfo, table: UpgradeTable) -> CardSearch {
         }
         guard let again = panelLook() else { return .unread }
         now = again
-        if now.panel.cards.map(\.name) == before { ends.insert(down) }
+        // The list's end that way, or a drag the game did not take: told apart by one more drag, as the perks' list
+        // is (`findPerk`). (One look that had not changed was the end until 2026-12-27: with the way to the card
+        // certain it was then "not on this tab", and a stat not found before in the battle was not looked for again
+        // in it. Seen in the code; a drag the game drops is seen often enough elsewhere.)
+        if now.panel.cards.map(\.name) == before {
+            stoodStill += 1
+            if stoodStill >= 2 { ends.insert(down); stoodStill = 0 }
+        } else {
+            stoodStill = 0
+        }
     }
     return .unread
 }

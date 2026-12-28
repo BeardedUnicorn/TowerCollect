@@ -69,7 +69,9 @@ shown to be one's own, by the link in an email, before it is let in.
 **What the app does.**
 
 - **Live**: how the run stands, its tier and wave, how near that is to the best and what the battle earns beside what is usual, what it
-  has earned, Pause and the game speed. The other controls are under More controls. A run that has stopped, or a Mac that is not
+  has earned, Pause and the game speed, whose stepper goes by halves and ends at the fastest the battle in hand goes: the figure
+  the tool found (x6.1 with the speed perk and the lab at x1.14), or "top" while it has found none (since 2026-12-27; the Mac's
+  dashboard has the same, and Start's ends at x5.0, the fastest a battle begins at). The other controls are under More controls. A run that has stopped, or a Mac that is not
   heard of, leaves the last run standing, with when it was last heard. The panels the dashboard always shows are under Wave
   data, with every event; the few that are news (`news` in `blocks/plain.ts`) are shown without it.
 - **Start**: one Start button, for every kind of start: a **Battle** or a **Dissonant** run on a
@@ -197,7 +199,7 @@ then it says that the capture is up and looking for the game.
 | Command | Does |
 |---|---|
 | pause, resume | As the dashboard's `p` and `u`: the game is paused at x0.0 when the step in hand is done. |
-| stop tool | As `q`: the tool stops after its look; the game is left as it is. With a start waiting for the tool to be built, that start is called off. |
+| stop tool | As `q`: the tool stops after its look; the game is left as it is (paused, where the stop came while the tool had it paused for a visit to the upgrades or a card swap: the log says so, since 2026-12-27). With a start waiting for the tool to be built, that start is called off. |
 | speed | Sets the game's speed and the speed the run keeps it at. |
 | saved setups, the queue, the goal, the alerts | Since 2026-12-21. Kept by the agent (`saveSetup`, `queueAdd`, `queueEdit`, `setGoal`, `setAlerts` and their like), in its own tree under `agent/plans`, so the Mac and every phone show the same. None but a queue's next battle reaches the tool. |
 | auto-restart | Turns RETRY at a battle's end on or off for the rest of the run. Refused with battles queued (since 2026-12-23): it is off until the queue is empty. A tool that `./capture` starts again after a crash has it as it was last (since 2026-12-23). |
@@ -267,7 +269,8 @@ own in a widget's text.) "Today" is the Mac's own day, and a battle counts towar
 day it ended; the time captured leaves out any stretch of more than five minutes with nothing
 recorded. The same totals head the app's History screen, with yesterday's.
 
-**Game speed** is the one widget that reaches the game. Its − and + change a number on the phone and
+**Game speed** is the one widget that reaches the game (it goes by halves to x6.0 and then "top", which is asked for as x6.5
+and with the speed perk gives the game's most; since 2026-12-27 a − from that top, x6.1, is x6.0, and it has no + there). Its − and + change a number on the phone and
 nothing else; a **Set** then appears, away from both, and that alone sends the speed to the Mac, as
 the app's own does. It sends nothing for a number picked more than a minute before, on a locked
 phone, or when the run has not been heard of for fifteen minutes; and it is not offered for the lock
@@ -346,7 +349,7 @@ dragged into place, with a line where the slots of today's labs end (by the newe
 editor does not know (the cards of a Dissonant run, a card swapped after Demon Mode, notes) is said and written back as it was.
 - **Save** has the tool read the whole new file first (`--upgrades-plan`, which taps nothing). What it refuses is not saved, and its reason stands at the entry it
   is about. The file as it was goes to `out/presets-backup/`, and the new one takes its place in one step. A file changed by
-  something else since it was opened is not written over: it is read again, or left. A capture that is running goes on with the presets it started with.
+  something else since it was opened is not written over: it is read again, or left. A capture that is running takes the saved presets up at its next battle (since 2026-12-27), as it does their perks and a Dissonant run's cards; the battle in hand is bought for as it was.
 - **Try on a past battle** plays the list as it stands on a battle that was kept (`--upgrades-replay`, which taps nothing), and sets the levels it would have
   gained beside those the battle did. Not while a capture runs.
 

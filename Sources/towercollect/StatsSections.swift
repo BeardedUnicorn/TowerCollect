@@ -920,7 +920,9 @@ func recordSweep(_ sweep: StatsSweep, _ made: SweepMade, taught: (taught: Int, l
     append(eventLine("statsSweep", ["sections": named.sections, "seconds": (seconds * 100).rounded() / 100, "paused": paused, "battle": made.battle].merging(fields) { first, _ in first },
                      at: made.at, title: sweptKey), to: statsSectionsPath)
     if outputView == .dashboard {
-        let record = SweepRecord(wave: titleWave(sweptKey), sections: named.sections)
+        var record = SweepRecord(wave: titleWave(sweptKey), sections: named.sections)
+        // (When it was filmed, not when its frames had been read: by that the model knows whose battle it is.)
+        record.at = stampDate(made.at)
         onMain { dashboardModel.record(record) }
     }
     // Wave numbers the title jumped over this battle, beside the game's own count of the waves

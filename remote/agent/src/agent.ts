@@ -36,7 +36,7 @@ import {
 } from '@towercollect/protocol';
 import { basename } from 'node:path';
 import { lasted, type Log } from './log.ts';
-import type { Child, Ended, ExportCatalog, Machine } from './machine.ts';
+import type { Child, Ended, ExportCatalog, Machine, PresetsSet } from './machine.ts';
 import {
   PushPace, Throttle, afterColon, captureArguments, commandWords, filled, launchWords, markLive, otherMac, phoneName, presetAsked, refusal, safeKey, senderWords, sentence, sentences, stallOf, stallTimes, startAsked, statusNews, alertsAsked, goalAsked, setupAsked,
   stepIsNew, toolCommandName, troubleOf, widgetKey, widgetSummary, type Beat, type StallTimes, type StartAsked,
@@ -47,7 +47,7 @@ import { tournamentNews, type TournamentNews, type TournamentTold } from '@tower
 import { boostNews, forPhones, labNews, type Account, type BoostTold } from '@towercollect/protocol/account';
 import type { Causes } from '@towercollect/protocol/causes';
 import { idleAfter, idleBody, idleTitle, notIdle, type Idle, type IdleLook, type IdleTimes } from '@towercollect/protocol/idle';
-import { alertWanted, goalForPhones, goalStanding, mostSetups, presetNotSetTitle, type AlertChoices, type AlertKind, type Goal, type PlansSaid, type StartQueue, type StartSetup } from '@towercollect/protocol/plans';
+import { alertWanted, battleNotStartedTitle, goalForPhones, goalStanding, mostSetups, presetNotSetTitle, tierNotAsAskedTitle, type AlertChoices, type AlertKind, type Goal, type PlansSaid, type StartQueue, type StartSetup } from '@towercollect/protocol/plans';
 import { BattleQueue, type Said } from './queue.ts';
 import { LocalStore, noStore } from './localStore.ts';
 import { valueOf, type Store } from './store.ts';
@@ -82,6 +82,12 @@ export interface Parts {
   told?: { read(): unknown; write(value: unknown): void };
   /// What is kept for the runs to come (plans.ts): the setups, the queue, the goal, the alerts wanted.
   plans?: { read(): unknown; write(value: unknown): void };
+  /// What has been told of the labs, the speed-ups and an idle tower, kept from one start of the agent to the next
+  /// (main.ts), as `told` keeps the tournament's. With none, they are told again at every start.
+  accountTold?: { read(): unknown; write(value: unknown): void };
+  /// How long a capture this agent did not start is waited for after its tool has gone, before it is said to have
+  /// stopped: `./capture` may be starting the tool again (a minute; the tests' is short).
+  adoptedGoneMs?: number;
   /// How long after a battle is started the queue's next is handed to the tool (the tests' is short).
   queueSettleMs?: number;
   /// How long a start that ends the battle in hand may have waited for the build and still do so.
@@ -130,6 +136,8 @@ const stepWords: Record<string, string> = {
   battleBefore: 'the battle before', battleAfter: 'the battle after', runBefore: 'the run before', runAfter: 'the run after', open: 'the row picked', home: 'the current run',
 };
 const minute = 60_000;
+/// An event of the tool's older than this as the agent hears it is none to alert of (`tellEvent`).
+const staleEventMs = 10 * minute;
 /// (The capture is told the time too, `notAfter`, and does not do it after.)
 const notAnswered = 'The capture did not answer within three minutes, so this was given up';
 
@@ -202,6 +210,16 @@ export class Agent {
   /// Auto-restart as the capture this agent started last said it, for the tool ./capture starts again after a crash
   /// with the options of its first start (since 2026-12-23).
   private restartWanted: boolean | null = null;
+  /// What was switched in the capture in hand since it was started: whether gems are taken, Demon Mode tapped and
+  /// upgrades bought, how much is filmed, and the game's speed. ./capture starts the tool again with the options of
+  /// the first start, so they are sent again as it comes up. (Until 2026-12-27 only the preset and the auto-restart
+  /// were: with Demon Mode or buying switched off from the phone, a tool started again after a recognition outage
+  /// tapped and bought as it was first told to.)
+  private switchedSince = new Map<string, { name: string; args: CommandArgs }>();
+  /// The tool that was sent the auto-restart wanted as it came up, until its status says it has it: what it says
+  /// before that is the option it was started with, and is not what is wanted. (Taken for it until 2026-12-27: a
+  /// tool that went away again before it had done the command was sent its own first option the next time.)
+  private puttingBack: AttachedTool | null = null;
   /// A startRun waiting for the capture it started to say hello.
   private starting: { id: string; timer: NodeJS.Timeout } | null = null;
   /// A capture asked for that waits for the tool to be built: nothing is launched yet.
@@ -255,6 +273,20 @@ export class Agent {
   private causesKept = new Map<string, { at: number; lastAt: number; causes: Promise<Causes> }>();
   /// The lab speed-ups whose end has been told of.
   private boostsTold: BoostTold[] = [];
+  /// The lab slots as an agent before this one last read them (`accountTold`): what the first reading of this one
+  /// is held against, so that a slot it found idle, and told of, is not news again.
+  private labsBefore: Account['labs'] | null = null;
+  /// A capture this agent did not start: one from a terminal, or one that outlived the agent before this. While
+  /// its tool is attached, and for a while after it has gone (`adoptedGone`), it is treated as one of this agent's
+  /// own is: what was switched in it is kept and sent again, and the queue waits for it.
+  ///
+  /// Until 2026-12-27 it was not: each time `./capture` started its tool again the phone was told "The capture
+  /// stopped", the queue stood still until Continue, and neither the preset nor the auto-restart was put back.
+  /// The presets last set in the game by a tool of this agent's own, with no capture (`switched`).
+  private presetsSet: PresetsSet | null = null;
+  private adopted = false;
+  private adoptedGone: NodeJS.Timeout | null = null;
+  private get ours(): boolean { return this.capture !== null || this.adopted; }
   /// The last alert of an open tournament, and the start that last asked for one, unless it failed: it is then
   /// not told of.
   private tournamentSaid: (TournamentNews & { at: number }) | null = null;
@@ -320,7 +352,8 @@ export class Agent {
       ask: (name, args) => this.askTool(name, args),
       tell: (name, args) => {
         // (An upgrade preset is kept as one chosen on its own is: ./capture starts the tool again with it.)
-        if (name === 'setUpgradePreset' && this.capture && args.name) this.presetWanted = args.name;
+        if (name === 'setUpgradePreset' && this.ours && args.name) this.presetWanted = args.name;
+        this.noteSwitched(name, args);
         this.tool?.send({ type: 'cmd', name, args });
       },
       attached: () => this.tool?.mode === 'capture',
@@ -337,6 +370,11 @@ export class Agent {
     this.goal = kept?.goal ?? null;
     this.alerts = kept?.alerts ?? null;
     this.queue.restore(kept?.queue);
+    // What an agent before this one had told of the account (`keepTold`).
+    const told = (parts.accountTold?.read() ?? null) as { labs?: Account['labs'] | null; boosts?: BoostTold[]; idle?: Idle } | null;
+    if (Array.isArray(told?.labs)) this.labsBefore = told.labs;
+    if (Array.isArray(told?.boosts)) this.boostsTold = told.boosts.filter((each) => typeof each?.slot === 'number' && typeof each?.endsAt === 'number');
+    if (told?.idle && typeof told.idle.told === 'boolean') this.idle = { since: typeof told.idle.since === 'number' ? told.idle.since : null, told: told.idle.told };
     this.cloud = parts.store ?? null;
     this.local = parts.local ?? new LocalStore();
     this.log = parts.log;
@@ -519,7 +557,7 @@ export class Agent {
       this.log.event('capture', 'The capture goes on without the agent. To stop it, hold Escape for a second, or start the agent again and press Stop.', true);
     }
     for (const timer of this.timers) clearInterval(timer);
-    for (const timer of [this.viewerIdle, this.homeTimer, this.starting?.timer, ...this.inHand.values()]) if (timer) clearTimeout(timer);
+    for (const timer of [this.viewerIdle, this.homeTimer, this.adoptedGone, this.starting?.timer, ...this.inHand.values()]) if (timer) clearTimeout(timer);
     this.frames.clear();
     this.stopViewer();
     this.socket.close();
@@ -714,11 +752,14 @@ export class Agent {
     }
     if (this.left || !account || account.exportedAt === this.account?.exportedAt) return;
     this.accountUnreadSaid = false;
-    for (const { title, body } of labNews(this.account, account)) {
+    // (The first reading of this agent is held against what the one before it last read: `labsBefore`.)
+    const before = this.account ?? (this.labsBefore ? ({ labs: this.labsBefore } as Account) : null);
+    for (const { title, body } of labNews(before, account)) {
       this.log.event('agent', body);
       this.notify('labs', title, body);
     }
     this.account = account;
+    this.keepTold();
     void this.local.update(branch.catalog, { account, updatedAt: this.local.stamp });
     void this.store.update(branch.catalog, { account: forPhones(account), updatedAt: this.store.stamp });
     if (this.goal) this.tellPlans();
@@ -780,11 +821,22 @@ export class Agent {
     }
   }
 
+  /// What has been told of the account is kept for the agent after this one: the lab slots as last read, the
+  /// speed-ups told of, and whether the idle tower was. (Until 2026-12-27 only the tournament's was kept: every
+  /// start of the agent told of each idle lab slot, of the speed-ups ending within the hour, and of the idle
+  /// tower, again.)
+  private keepTold() {
+    this.parts.accountTold?.write({ labs: this.account?.labs ?? this.labsBefore ?? null, boosts: this.boostsTold, idle: this.idle });
+  }
+
   /// The lab speed-ups about to end, told once. Asked every minute: the export they were read from may
   /// not have changed since, and the hour goes on.
   private tellBoosts() {
     const { news, told } = boostNews(this.account, this.boostsTold, Date.now());
-    this.boostsTold = told;
+    if (JSON.stringify(told) !== JSON.stringify(this.boostsTold)) {
+      this.boostsTold = told;
+      this.keepTold();
+    }
     if (!news) return;
     this.log.event('agent', news.body);
     this.notify('labs', news.title, news.body);
@@ -822,7 +874,9 @@ export class Agent {
   private lookIdle(look: IdleLook) {
     const before = this.idleSince;
     const { idle, tell } = idleAfter(this.idle, this.capturing, look, Date.now(), this.parts.idleTimes);
+    const changed = idle.told !== this.idle.told || idle.since !== this.idle.since;
     this.idle = idle;
+    if (changed) this.keepTold();
     if (tell) {
       this.log.event('agent', idleBody(idle.since!));
       this.notify('idle', idleTitle, idleBody(idle.since!));
@@ -1031,10 +1085,19 @@ export class Agent {
       // (Until 2026-12-24 it was answered here, "The capture has started", before the game's window was looked for.)
       if (this.starting) this.finish(this.starting.id, 'running', 'The capture is up, and is looking for the game');
       // One ./capture started again after a crash has the preset it was first started with.
-      if (this.capture && this.presetWanted) this.sendPreset(tool, this.presetWanted);
+      // (A capture this agent did not start is one of its own from here: `adopted`.)
+      if (this.adoptedGone) clearTimeout(this.adoptedGone);
+      this.adoptedGone = null;
+      if (!this.capture) this.adopted = true;
+      if (this.ours && this.presetWanted) this.sendPreset(tool, this.presetWanted);
       // So has it the auto-restart: turned off for the queue, or by hand, it was on again after a crash. (With battles
       // queued the queue sees to it, once the tool has its next battle again.)
-      if (this.capture && this.restartWanted !== null && !this.queue.first) tool.send({ type: 'cmd', name: 'setAutoRestart', args: { on: this.restartWanted } });
+      if (this.ours && this.restartWanted !== null && !this.queue.first) {
+        tool.send({ type: 'cmd', name: 'setAutoRestart', args: { on: this.restartWanted } });
+        this.puttingBack = tool;
+      }
+      // And what else was switched in it since (`switchedSince`).
+      if (this.ours) for (const each of this.switchedSince.values()) tool.send({ type: 'cmd', name: each.name, args: each.args });
     } else if (this.captureState === 'none') {
       this.setCapture('viewer');
     }
@@ -1143,7 +1206,10 @@ export class Agent {
     if (this.up) void this.store.set(branch.status, { ...status, updatedAt: this.store.stamp });
     for (const { text, warning } of statusNews(this.statusSaid, status)) this.log.event('run', text, warning);
     this.statusSaid = status;
-    if (tool.mode === 'capture' && this.capture) this.restartWanted = status.autoRestart;
+    if (tool.mode === 'capture' && this.ours && !(this.puttingBack === tool && this.restartWanted !== null && status.autoRestart !== this.restartWanted)) {
+      this.puttingBack = null;
+      this.restartWanted = status.autoRestart;
+    }
     this.tellWidget(tool.mode === 'capture' && stood !== null && stood !== standing(status));
     if (tool.mode === 'capture') this.queue.look();
     // A battle found in the game, or one the capture started and has set up: it is at the game, and recording.
@@ -1195,21 +1261,32 @@ export class Agent {
       void this.readAccount();
       void this.readChanges();
     }
-    if (event.kind === 'battleEnded') this.notify('battle', `Battle ended${event.tier ? ` on Tier ${event.tier}` : ''}`, event.title);
-    if (event.kind === 'batteryLow') this.notify('power', 'The Mac\'s battery is low', event.title);
-    if (event.kind === 'tournamentHeld') this.notify('tournament', 'The tournament is waiting', event.title);
-    if (event.kind === 'presetNotSet') this.notify('capture', presetNotSetTitle, event.title);
+    // What the tool held while the agent was away comes all at once as it is back (the last twenty, RemoteLink.swift):
+    // it is logged and kept as ever, and is no news. (Until 2026-12-27 a farm that had restarted itself through the
+    // night alerted the phone of each battle's end as the agent was started in the morning.)
+    const news = Date.now() - event.at < staleEventMs;
+    const notify = (kind: AlertKind, title: string, body: string) => { if (news) this.notify(kind, title, body); };
+    if (event.kind === 'battleEnded') notify('battle', `Battle ended${event.tier ? ` on Tier ${event.tier}` : ''}`, event.title);
+    if (event.kind === 'batteryLow') notify('power', 'The Mac\'s battery is low', event.title);
+    if (event.kind === 'tournamentHeld') notify('tournament', 'The tournament is waiting', event.title);
+    if (event.kind === 'presetNotSet') notify('capture', presetNotSetTitle, event.title);
+    // A battle that was to come and did not (RETRY's box stayed, the main menu was not reached), and one that began
+    // on another tier than was asked: the run ends on either, and by its status nothing went wrong, so "The capture
+    // stopped" is not said. Until 2026-12-27 the phone heard "Battle ended" and then nothing, until the tower was idle.
+    if (event.kind === 'battleNotStarted') notify('capture', battleNotStartedTitle, event.title);
+    if (event.kind === 'tierNotAsAsked') notify('capture', tierNotAsAskedTitle, event.title);
     if (event.kind === 'slept') {
-      if (sleepIsNews(this.sleptAt, event)) this.notify('power', sleptTitle, event.title);
+      if (news && sleepIsNews(this.sleptAt, event)) this.notify('power', sleptTitle, event.title);
       this.sleptAt = event.at;
     }
     if (event.kind === 'tournamentHeld') this.queue.tournamentHeld();
+    if (event.kind === 'waitingForBattle' && news) this.queue.toolWaits();
     // (A tool of before 2026-12-24 said what started it in the title alone.)
     if (event.kind === 'battleStarted') this.queue.begun(event.by ?? /\(([^)]*)\)$/.exec(event.title)?.[1] ?? '', event.by != null ? event.tier ?? null : null);
     if (event.kind === 'relaunched') {
       // A start after a recognition outage is part of the outage: said once, when it began.
       if (event.reason === 'recognition') this.outageSeen('relaunched');
-      else this.notify('capture', 'The capture was started again', event.title);
+      else notify('capture', 'The capture was started again', event.title);
     }
     // A battle's start and its end go to the widgets at once, and again when the history has them.
     if (event.kind === 'battleEnded' || event.kind === 'battleStarted') {
@@ -1226,6 +1303,19 @@ export class Agent {
     if (all.found === 'error') return;
     const keys = Object.keys((valueOf(all) ?? {}) as object).sort();
     for (const key of keys.slice(0, Math.max(0, keys.length - 100))) void this.store.remove(`${branch.events}/${key}`);
+  }
+
+  /// A capture this agent did not start has stayed gone: it is over, and said to be.
+  private adoptedOver() {
+    this.adoptedGone = null;
+    if (this.left || this.tool?.mode === 'capture') return;
+    this.adopted = false;
+    this.presetWanted = null;
+    this.restartWanted = null;
+    this.switchedSince.clear();
+    this.puttingBack = null;
+    this.queue.gone(true);
+    this.notify('capture', 'The capture stopped', 'The capture is no longer running on the Mac');
   }
 
   private toolGone(tool: AttachedTool, by: SocketHello | null) {
@@ -1249,15 +1339,17 @@ export class Agent {
     for (const answer of [...this.asked.values()]) answer({ done: false, message: 'The capture went away before it answered' });
     if (this.left) return;
     // (A capture this agent started may be on its way back: its end says when it is not.)
-    if (tool.mode === 'capture' && !by) this.queue.gone(!this.capture);
+    if (tool.mode === 'capture' && !by) this.queue.gone(!this.ours);
     this.log.say('tool', `${sentence(toolNames[tool.mode])} is no longer connected` + (by ? `: ${toolNames[by.mode]} has taken its place` : ''));
     if (by) return;
     if (tool.mode === 'capture') {
       // ./capture may start it again after a crash; if it does not, its exit says so below.
       if (!this.capture) {
         this.setCapture('none');
-        // A capture started by hand has no exit for the agent to see: its going is the news.
-        this.notify('capture', 'The capture stopped', 'The capture is no longer running on the Mac');
+        // A capture started by hand has no exit for the agent to see: its going is the news, once it has stayed
+        // gone for as long as `./capture` may take to start its tool again.
+        if (this.adoptedGone) clearTimeout(this.adoptedGone);
+        this.adoptedGone = setTimeout(() => this.adoptedOver(), this.parts.adoptedGoneMs ?? minute);
       }
       if (this.status) this.status = { ...this.status, state: 'stopped' };
       this.statusSaid = null;
@@ -1326,6 +1418,11 @@ export class Agent {
     // Kept for when buying is switched on later, or the capture is started again after a crash.
     this.presetWanted = preset.name;
     this.restartWanted = null;
+    this.switchedSince.clear();
+    this.puttingBack = null;
+    if (this.adoptedGone) clearTimeout(this.adoptedGone);
+    this.adoptedGone = null;
+    this.adopted = false;
     const args = captureArguments(this.parts.socketFile, { ...asked, upgrades: preset.name });
     // (In the controls' words. The arguments themselves are in the launch's own file: machine.ts `startCapture`.)
     this.log.event('capture', `Starting a capture: ${launchWords({ ...asked, upgrades: preset.name })}`);
@@ -1382,7 +1479,9 @@ export class Agent {
     const began = Date.now();
     let capture: Child;
     try {
-      capture = this.machine.startCapture(args, again);
+      // (With the presets this agent set for it a moment ago: the export the tool reads is from before them.)
+      const set = this.presetsSet && Date.now() - this.presetsSet.at < 10 * minute ? this.presetsSet : null;
+      capture = this.machine.startCapture(args, again, set);
     } catch (problem) {
       // (A full disk: its log could not be opened. The capture was left "starting" until another was.)
       const why = `The capture could not be started: ${afterColon(problem instanceof Error ? problem.message : String(problem))}`;
@@ -1583,21 +1682,41 @@ export class Agent {
           }
           this.startsByHand.set(id, asked.kind);
           // The run in hand takes it: the battle asked for comes after the battle in hand, or ends
-          // it first ('now'). Its preset is changed in passing.
+          // it first ('now'). Its preset goes with it, and the tool keeps it for that battle. (Until 2026-12-27 it
+          // was sent on its own, at once: the battle in hand was bought by the next battle's list from there on.)
+          let upgrades: string | undefined;
           if (args.upgrades !== undefined) {
             const preset = presetAsked(args.upgrades, this.machine.presets());
             if (!preset.missing) {
+              upgrades = preset.name ?? 'auto';
               // (Kept as one chosen on its own is: ./capture starts the tool again with the first start's.)
-              if (this.capture) this.presetWanted = preset.name ?? 'auto';
-              this.sendPreset(tool, preset.name ?? 'auto');
+              if (this.ours) this.presetWanted = upgrades;
             }
           }
-          const { kind, tier, when, autoRestart, speed, dissonant, ticketGems, collect } = asked;
+          const { kind, tier, when, autoRestart, speed, dissonant, ticketGems } = asked;
+          // (The battle in hand, recorded as it stands, is the one the preset is for: it is told at once.)
+          if (kind === 'inHand' && upgrades !== undefined) this.sendPreset(tool, upgrades);
+          // What Start shows of gems, Demon Mode and buying goes with the start, and is switched here, now that the
+          // presets are set and nothing of this agent's stands in the start's way. (Until 2026-12-27 the app sent
+          // each as a command of its own before the start: refused for a preset, the start left the capture in hand
+          // switched for a battle that never came; and a capture with no status yet was sent none.)
+          const switched = args.withSwitches === true && kind !== 'inHand';
+          if (switched) {
+            for (const what of ['gems', 'demon', 'upgrades'] as const) {
+              const on = !asked.without.includes(what);
+              this.noteSwitched('setCollect', { what, on });
+              tool.send({ type: 'cmd', name: 'setCollect', args: { what, on } });
+            }
+          }
           // (Said with no id: it is the start's, which is what is answered.)
-          if (collect) tool.send({ type: 'cmd', name: 'setCollection', args: { name: collect } });
+          const collect = asked.collect ?? (switched ? 'auto' : undefined);
+          if (collect) {
+            this.noteSwitched('setCollection', { name: collect });
+            tool.send({ type: 'cmd', name: 'setCollection', args: { name: collect } });
+          }
           return this.toTool(tool, id, 'start', {
             kind, when, on: autoRestart, ...(tier !== null ? { tier } : {}), ...(speed !== null ? { speed } : {}), ...(dissonant ? { dissonant } : {}),
-            ...(ticketGems ? { ticketGems } : {}),
+            ...(ticketGems ? { ticketGems } : {}), ...(upgrades !== undefined && kind !== 'inHand' ? { upgrades } : {}),
           });
         }
         if (this.capture || this.starting || this.building) return fail('A capture is already starting: wait for it to reach the game');
@@ -1777,7 +1896,18 @@ export class Agent {
   }
 
   /// A command for the tool, waited on for three minutes.
+  /// Keeps what a command switches in the capture in hand, for a tool that ./capture starts again (`switchedSince`).
+  private noteSwitched(name: string, args?: CommandArgs) {
+    if (!this.ours || !args) return;
+    if (name === 'setCollect' && typeof args.what === 'string' && typeof args.on === 'boolean') this.switchedSince.set(`collect ${args.what}`, { name, args: { what: args.what, on: args.on } });
+    if (name === 'setCollection' && typeof args.name === 'string') this.switchedSince.set('collection', { name, args: { name: args.name } });
+    if (name === 'setSpeed' && typeof args.speed === 'number') this.switchedSince.set('speed', { name, args: { speed: args.speed } });
+    // (Asked for anew: the tool's own word is taken again from here.)
+    if (name === 'setAutoRestart') this.puttingBack = null;
+  }
+
   private toTool(tool: AttachedTool, id: string, name: string, args?: CommandArgs) {
+    this.noteSwitched(name, args);
     const wait = this.parts.toolWaitMs ?? 3 * minute;
     // The tool is told how long the command stands (`notAfter`, by this Mac's clock, which is the
     // tool's too): past that it is given up here, and the tool must not then do it after all.
@@ -1844,6 +1974,10 @@ export class Agent {
         news = filled({ workshopPreset: workshop.workshopPreset, workshopPresets: workshop.presets.length >= 2 ? workshop.presets : [] });
         said = workshop;
       }
+      // Kept for the capture that is started next (`launch`). The game writes its export every five minutes: a
+      // capture started within that of a switch read the preset before it, bought the battle's first minutes by the
+      // old card preset's list, and took the old Workshop's levels for the stats' own (until 2026-12-27).
+      if (said.done) this.presetsSet = { ...(this.presetsSet && Date.now() - this.presetsSet.at < minute ? this.presetsSet : {}), ...(what === 'card' ? { cards: name } : { workshop: name }), at: Date.now() };
       if (Object.keys(news).length > 0) {
         this.exportTold = '';
         void this.local.update(branch.catalog, { ...news, updatedAt: this.local.stamp });

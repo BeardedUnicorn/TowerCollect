@@ -7,7 +7,7 @@ import { situation } from '../standing';
 import { Chevron, EmptyState, Panel, Pill, Sheet, Skeleton, Stat } from '../ui';
 import { useKept } from '../mac/kept';
 import { cleared, RunFilters } from '../RunFilters';
-import { everyRun, filtering, filterRuns, filterWords, isRunFilter, type RunFilter } from '../runFilter';
+import { everyRun, filterAsOffered, filtering, filterRuns, filterWords, isRunFilter, type RunFilter } from '../runFilter';
 
 function time(battle: BattleSummary): string {
   return battle.realTime ? gameTime(battle.realTime) : duration(battle.lastAt - battle.began);
@@ -83,7 +83,8 @@ export function History({ onOpen }: { onOpen: (run: RunSummary) => void }) {
   const { data } = useRemote();
   const [open, setOpen] = useState<string | null>(null);
   const [all, setAll] = useState(false);
-  const [filter, setFilter] = useKept<RunFilter>('phone.history.filter', everyRun, isRunFilter);
+  const [keptFilter, setFilter] = useKept<RunFilter>('phone.history.filter', everyRun, isRunFilter);
+  const filter = filterAsOffered(keptFilter, data.history);
   const [choosing, setChoosing] = useState(false);
   const online = situation(data).online;
   const narrowed = filtering(filter), words = filterWords(filter);

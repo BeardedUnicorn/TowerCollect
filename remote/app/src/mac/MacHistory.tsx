@@ -14,7 +14,7 @@ import type { BuildStep } from '@towercollect/protocol/builds';
 import { abbreviated, count, duration, figure, gained } from '../blocks/format';
 import { useRemote } from '../remote';
 import { cleared, RunFilters } from '../RunFilters';
-import { everyRun, filtering, filterRuns, filterWords, isRunFilter, sortNames, type RunFilter } from '../runFilter';
+import { everyRun, filterAsOffered, filtering, filterRuns, filterWords, isRunFilter, sortNames, type RunFilter } from '../runFilter';
 import { Battle, TotalsCard } from '../screens/History';
 import { chrome } from '../theme';
 import { EmptyState, Page, Pill, Skeleton, Stat } from '../ui';
@@ -168,9 +168,8 @@ export function MacHistory({ shown, onOpen, known, builds, now = Date.now() }: {
   // The run set beside the one picked, while two are compared.
   const [against, setAgainst] = useState<string | null>(null);
   const [mode, setMode] = useKept<Mode>('history.mode', 'runs', (value) => value === 'runs' || value === 'all');
-  const tiers = tiersIn(history);
-  // (A tier whose runs are gone is let go of.)
-  const filter = kept.tier != null && history.length > 0 && !tiers.includes(kept.tier) ? { ...kept, tier: null } : kept;
+  // (A tier, a kind or a card preset whose runs are gone is let go of.)
+  const filter = filterAsOffered(kept, history);
   const narrowed = filtering(filter);
   const listed = filterRuns(history, filter, now);
   // Opened on the run the dashboard shows, else the newest; a run picked stays picked.

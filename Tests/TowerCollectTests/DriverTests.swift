@@ -348,6 +348,39 @@ private final class WeakBox: @unchecked Sendable {
         #expect(speedClicks(from: 0, to: 5, step: 0) == 40)
     }
 
+    // 2026-12-27, 18:19 on: at x6.1 each way back from a pause was eleven clicks, a look, and a twelfth.
+    @Test func theTopWithTheSpeedPerkIsOneClickOverTheLastHalf() {
+        #expect(speedClicks(from: 0, to: 6.1, step: 0.5) == 12)
+        #expect(speedClicks(from: 6.1, to: 0, step: 0.5) == 12)
+        #expect(speedClicks(from: 6, to: 6.1, step: 0.5) == 1 && speedClicks(from: 6.1, to: 6, step: 0.5) == 1)
+        #expect(speedClicks(from: 6.1, to: 5, step: 0.5) == 3)
+        // (x6.25 is the most the perk gives, at the lab's last level: the game writes it x6.2 or x6.3.)
+        #expect(speedClicks(from: 0, to: 6.3, step: 0.5) == 12)
+        #expect(speedClicks(from: 6.1, to: 6.1, step: 0.5) == 0)
+        #expect(onTheHalves(6) && onTheHalves(1.5) && !onTheHalves(6.1) && !onTheHalves(6.14))
+    }
+
+    // Kept as found, the x1 a run stood at for Demon Mode's watch was the speed of every battle after it.
+    @Test func theSpeedARunCarriedOnWasSlowedFromForDemonModeIsItsOwn() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("slowed-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        func folder(_ name: String, _ events: [String]) throws -> String {
+            let at = root.appendingPathComponent(name)
+            try FileManager.default.createDirectory(at: at, withIntermediateDirectories: true)
+            try Data((events.joined(separator: "\n") + "\n").utf8).write(to: at.appendingPathComponent("events.jsonl"))
+            return at.path
+        }
+        let slowed = #"{"kind":"demonModeSpeed","from":6.1,"to":1,"wave":2400}"#, back = #"{"kind":"demonModeSpeed","from":1,"to":6.1,"wave":2410}"#
+        _ = try folder("2026-12-27T10-00-00", [#"{"kind":"paused"}"#, slowed])
+        let next = try folder("2026-12-27T10-30-00", [])
+        #expect(slowedForDemonBefore(next) == 6.1)
+        // Set back before it ended, the game stands at its own speed: nothing to put right.
+        _ = try folder("2026-12-27T10-00-00", [slowed, back])
+        #expect(slowedForDemonBefore(next) == nil)
+        // And a folder that carries none on says nothing.
+        #expect(slowedForDemonBefore(root.appendingPathComponent("2026-12-27T10-00-00").path) == nil)
+    }
+
     /// What the watch says to each thing seen in turn: a speed, or nil for a look that showed none.
     private func said(_ seen: [Double?]) -> [Bool] {
         var watch = SpeedWatch(), last: Double? = nil

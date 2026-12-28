@@ -2,7 +2,7 @@
 
 import { expect, test } from 'vitest';
 import type { RunSummary } from '@towercollect/protocol';
-import { capOf, everyRun, filterChoices, filtering, filterRuns, filterWords, isRunFilter, type RunFilter } from './runFilter';
+import { capOf, everyRun, filterAsOffered, filterChoices, filtering, filterRuns, filterWords, isRunFilter, type RunFilter } from './runFilter';
 
 const now = new Date(2026, 11, 21, 15).getTime(), day = 86_400_000, hour = 3_600_000;
 const run = (id: string, daysAgo: number, coins: number | undefined, more: object = {}): RunSummary => {
@@ -49,4 +49,16 @@ test('a few bars far above the rest are cut, and a chart with none such is left 
   // Half of them high is no outlier.
   expect(capOf([4, 5, 400, 410])).toBeNull();
   expect(capOf([])).toBeNull();
+});
+
+// A filter is kept from one opening of the app to the next, and the runs it was chosen among may be gone by then.
+test('a kept filter lets go of a tier, a kind or cards that no run has any more', () => {
+  const kept: RunFilter = { ...everyRun, since: 'week', tier: 12, kind: 'dissonant', cards: 'Rush' };
+  // Tier 12 and Rush cards are in no run; a Dissonant run is.
+  expect(filterAsOffered(kept, runs)).toEqual({ ...everyRun, since: 'week', tier: null, kind: 'dissonant', cards: null });
+  // What can still be chosen is left as it is, the very same filter.
+  const good: RunFilter = { ...everyRun, tier: 9, cards: 'Push' };
+  expect(filterAsOffered(good, runs)).toBe(good);
+  // With no run read yet nothing is known to be gone.
+  expect(filterAsOffered(kept, [])).toBe(kept);
 });

@@ -370,9 +370,73 @@ test('a run started in place of the one in hand takes the preset chosen', async 
   const tool = await aTool(socketFile, 'capture');
   await tap('startRun', { tier: 7, upgrades: 'push' });
   await pause(20);
-  assert.deepEqual(tool.heard.slice(-2).map((each) => [each.name, each.args?.name ?? each.args?.tier]), [['setUpgradePreset', 'Push'], ['start', 7]]);
+  // The preset goes with the start, by the name the file has it under: the tool keeps it for the battle it is for.
+  assert.deepEqual(tool.heard.slice(-1).map((each) => [each.name, each.args?.tier, each.args?.upgrades]), [['start', 7, 'Push']]);
+  assert.deepEqual(tool.heard.filter((each) => each.name === 'setUpgradePreset'), []);
   // The older name, with a capture there, ends the battle in hand first, as the phone's confirm said.
   assert.equal(tool.heard.at(-1)?.args?.when, 'now');
+  await agent.leave();
+});
+
+test('a battle asked for after the one in hand leaves what the one in hand buys by alone', async () => {
+  const { agent, tap, socketFile } = await anAgent();
+  const tool = await aTool(socketFile, 'capture');
+  await tap('start', { kind: 'battle', tier: 12, when: 'next', upgrades: 'Push' });
+  await pause(20);
+  // (Until 2026-12-27 the preset was sent on its own, at once, and the farm in hand was bought by Push's list.)
+  assert.deepEqual(tool.heard.filter((each) => each.name === 'setUpgradePreset'), []);
+  assert.deepEqual(tool.heard.filter((each) => each.name === 'start').map((each) => [each.args?.when, each.args?.upgrades]), [['next', 'Push']]);
+  // The battle in hand, recorded as it stands, is the one a preset is for: it is told at once.
+  await tap('start', { kind: 'inHand', upgrades: 'Farm' });
+  await pause(20);
+  assert.deepEqual(tool.heard.filter((each) => each.name === 'setUpgradePreset').map((each) => each.args?.name), ['Farm']);
+  assert.equal(tool.heard.at(-1)?.args?.upgrades, undefined);
+  await agent.leave();
+});
+
+test('what was switched in a capture is switched again in the tool ./capture starts after a crash', async () => {
+  const { agent, tap, socketFile } = await anAgent();
+  await tap('start', { kind: 'battle', tier: 7, on: true });
+  const tool = await aTool(socketFile, 'capture', 1);
+  // The first start said nothing of these, so the tool that comes up first is sent nothing.
+  assert.deepEqual(tool.heard.filter((each) => each.name === 'setCollect' || each.name === 'setSpeed'), []);
+  await tap('setCollect', { what: 'demon', on: false });
+  await tap('setCollect', { what: 'upgrades', on: false });
+  await tap('setCollect', { what: 'upgrades', on: true });
+  await tap('setSpeed', { speed: 4 });
+  await tap('setAutoRestart', { on: false });
+  await tool.say({ type: 'remoteStatus', status: { v: 1, mode: 'capture', state: 'capturing', folder: 'out/x', battle: 1, autoRestart: false, tournament: false, recogniserFailing: false, relaunches: 0, quiet: 0, driving: true } });
+  await tool.gone();
+  // ./capture starts the tool again with the options of the first start: Demon Mode on, x5.0, auto-restart on.
+  // (Until 2026-12-27 only the preset and the auto-restart were put back.)
+  const again = await aTool(socketFile, 'capture', 2);
+  const sent = (name: string) => again.heard.filter((each) => each.name === name).map((each) => each.args);
+  assert.deepEqual(sent('setCollect'), [{ what: 'demon', on: false }, { what: 'upgrades', on: true }]);
+  assert.deepEqual(sent('setSpeed'), [{ speed: 4 }]);
+  assert.deepEqual(sent('setAutoRestart'), [{ on: false }]);
+  // Its first status is of the options it was started with, before it has done what it was sent: that is not what
+  // is wanted, and a tool that goes away again there is not sent its own first option the next time.
+  await again.say({ type: 'remoteStatus', status: { v: 1, mode: 'capture', state: 'starting', folder: 'out/y', battle: 1, autoRestart: true, tournament: false, recogniserFailing: false, relaunches: 1, quiet: 0, driving: true } });
+  await again.gone();
+  const third = await aTool(socketFile, 'capture', 3);
+  assert.deepEqual(third.heard.filter((each) => each.name === 'setAutoRestart').map((each) => each.args), [{ on: false }]);
+  await agent.leave();
+});
+
+test('what Start shows of gems, Demon Mode and buying is switched in the capture in hand as its start is taken', async () => {
+  const { agent, tap, socketFile } = await anAgent();
+  const tool = await aTool(socketFile, 'capture');
+  await tap('start', { kind: 'battle', tier: 9, when: 'next', without: ['gems'], withSwitches: true });
+  await pause(20);
+  const heard = tool.heard.map((each) => [each.name, each.args?.what ?? each.args?.name ?? each.args?.tier, each.args?.on]);
+  // Each of the three, and how much is filmed, and then the start. (None left out is said by leaving it out.)
+  assert.deepEqual(heard.slice(-5, -1), [['setCollect', 'gems', false], ['setCollect', 'demon', true], ['setCollect', 'upgrades', true], ['setCollection', 'auto', undefined]]);
+  assert.equal(heard.at(-1)?.[0], 'start');
+  // A start that says nothing of them (an app of before 2026-12-27, which sent them itself) leaves them alone.
+  const before = tool.heard.length;
+  await tap('start', { kind: 'battle', tier: 9, when: 'next' });
+  await pause(20);
+  assert.deepEqual(tool.heard.slice(before).map((each) => each.name), ['start']);
   await agent.leave();
 });
 
@@ -1137,6 +1201,51 @@ test('a lab that is done is told with what its slot does now, and one swapped by
   await tool.say({ type: 'event', event: { at: at + 1, kind: 'battleEnded', title: 'The battle ended at wave 10' } });
   assert.equal(all.pushed.filter((each) => /lab/.test(each.title ?? '')).length, 2);
   await tool.gone();
+  await all.agent.leave();
+});
+
+test('an idle lab slot an agent before this one told of is not told again as the agent starts', async () => {
+  const at = Date.now();
+  const account = { exportedAt: at, labs: [{ slot: 1, name: 'Damage', level: 5, endsAt: at + 3_600_000 }, { slot: 2 }] };
+  let kept: unknown = null;
+  const told = (from: unknown) => ({ read: () => from, write: (value: unknown) => { kept = value; } });
+  // The first agent has nothing kept: the slot is news, and what it read is kept.
+  const first = await anAgent(({ machine }) => { machine.accounts = [account]; }, { accountTold: told(null) });
+  await pause(30);
+  // (Read as the agent starts, before a phone is there to be told: the log has it.)
+  const idle = (all: typeof first) => all.said.filter((line) => /Lab slot 2 has nothing in it/.test(line)).length;
+  assert.equal(idle(first), 1);
+  assert.deepEqual((kept as { labs: unknown }).labs, account.labs);
+  await first.agent.leave();
+  // The agent after it reads the same slots. (Until 2026-12-27 each start told of the slot again.)
+  const second = await anAgent(({ machine }) => { machine.accounts = [{ ...account, exportedAt: at + 1 }]; }, { accountTold: told(kept) });
+  await pause(30);
+  assert.equal(idle(second), 0);
+  await second.agent.leave();
+});
+
+test('a capture the agent did not start is waited for when its tool goes, and has what was switched in it put back', async () => {
+  const all = await anAgent(() => {}, { adoptedGoneMs: 150 });
+  await all.phone(true);
+  const stopped = () => all.pushed.filter((each) => each.title === 'The capture stopped').length;
+  // One started in a terminal, or one that outlived the agent before this.
+  const tool = await aTool(all.socketFile, 'capture', 1);
+  await all.tap('setCollect', { what: 'demon', on: false });
+  await tool.gone();
+  await pause(40);
+  // ./capture starts its tool again within the wait: nothing is said, and Demon Mode is switched off in it again.
+  // (Until 2026-12-27 "The capture stopped" was told at each such start, and nothing was put back.)
+  assert.equal(stopped(), 0);
+  const again = await aTool(all.socketFile, 'capture', 2);
+  await pause(200);
+  assert.equal(stopped(), 0);
+  assert.deepEqual(again.heard.filter((each) => each.name === 'setCollect').map((each) => each.args), [{ what: 'demon', on: false }]);
+  // Gone and not back: it has stopped, and what was switched in it is another capture's no longer.
+  await again.gone();
+  await pause(250);
+  assert.equal(stopped(), 1);
+  const other = await aTool(all.socketFile, 'capture', 3);
+  assert.deepEqual(other.heard.filter((each) => each.name === 'setCollect'), []);
   await all.agent.leave();
 });
 

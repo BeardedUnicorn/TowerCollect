@@ -433,6 +433,29 @@ extension SharedStateTests {
 
     // MARK: What follows
 
+    // 2026-12-27: asked for x6.5 from the Mac app, the game stood at x6.1. The speed perk adds x1.00 and a part
+    // more by a lab, which the control gives as one last click over x6.0; the tool had stopped at x6.0.
+    @Test func withTheSpeedPerkTheGameIsRaisedPastTheLastHalfToItsTop() {
+        let seenBefore = driver.speedSeen
+        defer { driver.speedSeen = seenBefore }
+        func raised(over ladder: [String], from reached: Double) -> (top: Double, taps: Int) {
+            var at = 0
+            let game = ScriptedGame { tap in
+                if let tap = tap, tap.purpose == .speed, at < ladder.count - 1 { at += 1 }
+                return look(battle.map { $0.0 == "x5.0" ? (ladder[at], $0.1, $0.2) : $0 })
+            }
+            let ran = withScriptedGame(game) { speedToItsTop(above: reached) }
+            return (ran.result, ran.taps.count { $0.purpose == .speed })
+        }
+        // One click that raised it, and one that found no more.
+        #expect(raised(over: ["x6.0", "x6.1"], from: 6) == (6.1, 2))
+        #expect(driver.speedSeen == 6.1)
+        // No part over x1.00 (the lab not researched): x6.0 is the top, found by the one click.
+        #expect(raised(over: ["x6.0"], from: 6) == (6, 1))
+        // A look that does not show the speed just reached taps nothing.
+        #expect(raised(over: ["x5.0", "x5.5"], from: 6) == (6, 0))
+    }
+
     @Test func endBattleStopsTheRunWhateverAutoRestartSaysButForABattleAskedFor() {
         func end() -> Bool {
             queueDriverCommand(DriverCommand(name: "endBattle", battle: driver.battles))
@@ -695,6 +718,32 @@ extension SharedStateTests {
         let home = first { $0.tier = 11 }
         #expect(home?.purpose == .menu && home?.across == 0.65)
         #expect(first { _ in }?.purpose == .retry)
+    }
+
+    // A tool started again while it read a battle's end finds the end box under ROUND STATS, or under its perk list.
+    // Nothing closed ROUND STATS here, and a battle was waited for under it for ten minutes.
+    @Test func aPopUpOverTheBoxABattleEndedOnIsClosedAndTheBoxIsThenLeftByRetry() throws {
+        let was = options
+        defer { options = was; recogniser.replace() }
+        var given = Options()
+        (given.autoRestart, given.stats) = (true, true)
+        options = given
+        let over = look([("ROUND STATS", 0.5, 0.166), ("Battle Report", 0.3, 0.25)]), box = ended, panel = try screen("upgrade-panel-attack.png")
+        // (What the game shows, for the recogniser's stand-in and the game's alike.)
+        final class Stage: @unchecked Sendable { var at = 0 }
+        let stage = Stage()
+        recogniser.replace { image, region, level, onCPU in
+            image.width > 1 ? try recogniserWords(image, region: region, level: level, onCPU: onCPU) : stage.at == 0 ? over.words : box.words
+        }
+        let game = ScriptedGame { tap in
+            if tap?.purpose == .close, stage.at == 0 { stage.at = 1 }
+            if tap?.purpose == .retry, stage.at == 1 { stage.at = 2 }
+            return stage.at == 0 ? over : stage.at == 1 ? box : panel
+        }
+        let taps = withScriptedGame(game) { pauseAtOnce(app: "The Tower", folder: "", foreground: false) }.taps
+        #expect(taps.first?.purpose == .close)
+        #expect(taps.dropFirst().first?.purpose == .retry)
+        #expect(stage.at == 2)
     }
 
     // The speed control is under the modal a stopped capture leaves open, or under a pop-up: no less a battle in hand.

@@ -202,6 +202,14 @@ test('under Upgrades the run says why its preset, and the perks that preset is p
   expect([...document.querySelectorAll('.preset-perks ol li')].map((each) => each.textContent)).toEqual(['Perk Wave Requirement -20.00%', 'x1.15 All Coin Bonuses']);
   farm.unmount();
 
+  // A preset that names more than the labs have room for says how many were set, and which wait.
+  const some = render(<RemoteContext.Provider value={remote({ agent, status: { ...doing, perksSet: { preset: 'Farm', done: true, banSlots: 3, rankSlots: 1 } }, catalog })}><RunDoes /></RemoteContext.Provider>);
+  expect(row()).toContain('1 banned, 1 of 2 ranked');
+  expect(row()).toContain('Set as far as the labs allow');
+  unfold(/^Perks/);
+  expect([...document.querySelectorAll('.preset-perks li.waits')].map((each) => each.textContent)).toEqual(['x1.15 All Coin Bonuses waits for a level of the Auto Pick Ranking lab']);
+  some.unmount();
+
   // What could not all be set is said with its reason.
   const failed = render(<RemoteContext.Provider value={remote({ agent, status: { ...doing, perksSet: { preset: 'Farm', done: false, why: 'the Auto Pick tab did not open' } }, catalog })}><RunDoes /></RemoteContext.Provider>);
   expect(row()).toContain('Not all set: the Auto Pick tab did not open');
@@ -400,34 +408,38 @@ test('Start is as it was left when the app is opened again: its tier, auto-resta
   expect(screen.getByRole('button', { name: 'Start Tier 1' })).toBeTruthy();
   for (let step = 0; step < 6; step += 1) fireEvent.click(screen.getByRole('button', { name: 'more tier' }));
   fireEvent.click(screen.getByRole('switch', { name: 'auto-restart' }));
-  fireEvent.click(screen.getByRole('button', { name: 'more game speed' }));
+  // (No faster than a battle begins, x5.0: with the speed perk the tool goes on to the game's top by itself.)
+  expect((screen.getByRole('button', { name: 'more game speed' }) as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.click(screen.getByRole('button', { name: 'less game speed' }));
   first.unmount();
   // Opened again, with the tool (a viewer of past runs) still saying Tier 1.
   render(<RemoteContext.Provider value={idle()}><Start roomy /></RemoteContext.Provider>);
   fireEvent.click(screen.getByRole('button', { name: 'Start Tier 7' }));
-  expect(sent.at(-1)).toEqual(['start', { kind: 'battle', tier: 7, when: 'next', on: false, speed: 5.5 }]);
+  expect(sent.at(-1)).toEqual(['start', { kind: 'battle', tier: 7, when: 'next', on: false, speed: 4.5 }]);
 });
 
 test('what was chosen on Start stands over what a run that has ended was left with', () => {
-  // The agent keeps the last run's status, as stopped, until the next run.
-  const ended = () => remote({ agent: { ...agent, capture: 'none' }, status: { ...status, state: 'stopped', autoRestart: true, gameSpeed: 5 }, catalog: { cardPresets: [], upgradePresets: [], tier: 7, updatedAt: now } });
+  // The agent keeps the last run's status, as stopped, until the next run: its speed is the x6.1 the speed perk
+  // took it to, which no battle begins at. (On 2026-12-25 the phone started "Tier 7, Game speed x6" from one.)
+  const ended = () => remote({ agent: { ...agent, capture: 'none' }, status: { ...status, state: 'stopped', autoRestart: true, gameSpeed: 6.1 }, catalog: { cardPresets: [], upgradePresets: [], tier: 7, updatedAt: now } });
   sent.length = 0;
   const first = render(<RemoteContext.Provider value={ended()}><Start roomy /></RemoteContext.Provider>);
   fireEvent.click(screen.getByRole('switch', { name: 'auto-restart' }));
-  fireEvent.click(screen.getByRole('button', { name: 'more game speed' }));
+  fireEvent.click(screen.getByRole('button', { name: 'less game speed' }));
   first.unmount();
   render(<RemoteContext.Provider value={ended()}><Start roomy /></RemoteContext.Provider>);
   fireEvent.click(screen.getByRole('button', { name: 'Start Tier 7' }));
-  expect(sent.at(-1)).toEqual(['start', { kind: 'battle', tier: 7, when: 'next', on: false, speed: 5.5 }]);
+  expect(sent.at(-1)).toEqual(['start', { kind: 'battle', tier: 7, when: 'next', on: false, speed: 4.5 }]);
 });
 
-test('Start remembers the auto-restart a capture was left with, turned off on the dashboard', () => {
+test('Start remembers the auto-restart a capture was left with, turned off on the dashboard, and not the speed it stands at', () => {
   const running = remote({ agent, status: { ...status, autoRestart: false, gameSpeed: 4 } });
   render(<RemoteContext.Provider value={running}><Start roomy /></RemoteContext.Provider>).unmount();
   sent.length = 0;
   render(<RemoteContext.Provider value={remote({ agent: { ...agent, capture: 'none' }, catalog: { cardPresets: [], upgradePresets: [], tier: 7, updatedAt: now } })}><Start roomy /></RemoteContext.Provider>);
   fireEvent.click(screen.getByRole('button', { name: 'Start Tier 7' }));
-  expect(sent.at(-1)).toEqual(['start', { kind: 'battle', tier: 7, when: 'next', on: false, speed: 4 }]);
+  // (x4 may be the governor's step down, or on its way to Demon Mode's x1: what Start had chosen stands.)
+  expect(sent.at(-1)).toEqual(['start', { kind: 'battle', tier: 7, when: 'next', on: false, speed: 5 }]);
 });
 
 test('an event that was opened stays open as others come and the oldest go', async () => {

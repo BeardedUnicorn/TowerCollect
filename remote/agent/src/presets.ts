@@ -59,8 +59,8 @@ export class Presets {
 
   private stats(): PresetStat[] {
     try {
-      const { upgrades } = JSON.parse(readFileSync(`${this.parts.repo}/in-run-upgrades.json`, 'utf8')) as { upgrades: Array<{ name: string; tab: string; maxLevel: number }> };
-      return upgrades.map(({ name, tab, maxLevel }) => ({ name, tab, max: maxLevel }));
+      const { upgrades } = JSON.parse(readFileSync(`${this.parts.repo}/in-run-upgrades.json`, 'utf8')) as { upgrades: Array<{ name: string; stat?: string; tab: string; maxLevel: number }> };
+      return upgrades.map(({ name, stat, tab, maxLevel }) => ({ name, tab, max: maxLevel, ...(stat && stat !== name ? { stat } : {}) }));
     } catch {
       throw new Error('The table of upgrades is not there yet: a capture writes it as it starts');
     }

@@ -132,6 +132,12 @@ async function run(login: boolean) {
     read: (): unknown => { try { return JSON.parse(readFileSync(toldFile, 'utf8')); } catch { return null; } },
     write: (value: unknown) => { try { writeFileSync(toldFile, JSON.stringify(value) + '\n'); } catch (problem) { log.detail('agent', `What was told of the tournament was not kept: ${words(problem)}`); } },
   };
+  // What was told of the labs, the speed-ups and an idle tower, kept the same way.
+  const accountToldFile = `${support}/account-told.json`;
+  const accountTold = {
+    read: (): unknown => { try { return JSON.parse(readFileSync(accountToldFile, 'utf8')); } catch { return null; } },
+    write: (value: unknown) => { try { writeFileSync(accountToldFile, JSON.stringify(value) + '\n'); } catch (problem) { log.detail('agent', `What was told of the labs was not kept: ${words(problem)}`); } },
+  };
   // What the player has asked to be kept (plans.ts): written whole, beside its place, and put there in one step.
   const plansFile = `${support}/plans.json`;
   const plans = {
@@ -151,6 +157,7 @@ async function run(login: boolean) {
     phoneLink,
     machine,
     told,
+    accountTold,
     plans,
     log, socketFile, machineId: machineId(), build,
     terminal: mac.viewer,

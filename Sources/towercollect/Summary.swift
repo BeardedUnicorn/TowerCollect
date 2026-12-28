@@ -113,7 +113,11 @@ func summaryParts(_ folder: String) -> [SummaryPart] {
     var events = objects(runFile(folder, "events.jsonl"))
     let battleOf = { (object: [String: Any]) in object["battle"] as? Int ?? 1 }
     let numbers = Set(rows.map(battleOf)).sorted()
-    let byTime = numbers.count > 1 && !Set(numbers).isSubset(of: Set(events.map(battleOf)))
+    // The driver's number of a battle, and the rows' for it, where a row says both (see below).
+    var rowsBattle: [Int: Int] = [:]
+    for row in rows { if let drivers = row["driverBattle"] as? Int, rowsBattle[drivers] == nil { rowsBattle[drivers] = battleOf(row) } }
+    // (Rows that say both are of a tool that numbers its events: they are not put in battles by time.)
+    let byTime = rowsBattle.isEmpty && numbers.count > 1 && !Set(numbers).isSubset(of: Set(events.map(battleOf)))
     // Of the passes, only each battle's last and those beside a Health pop-up read are used: the
     // rest (a pass a wave, 20 MB in a long run) are not parsed. Put in battles by time, all are.
     let infoWaves = Set(events.filter { $0["kind"] as? String == "upgradeInfo" }.compactMap(eventWave).flatMap { [$0 - 1, $0, $0 + 1] })
@@ -133,6 +137,25 @@ func summaryParts(_ folder: String) -> [SummaryPart] {
         events = events.map(byTime)
         sweeps = sweeps.map(byTime)
         warnings.append("events put in battles by time (a run made before TowerCollect 9c73688)")
+    }
+    // The rows count a run's battles their own way and the events go by the driver's (`battlesApart`), and a row
+    // says the driver's beside its own where the two differ (`driverBattle`). Where any does, an event's battle is
+    // made the rows': that of the rows that say its number. Joined number to number, a battle the driver had counted
+    // and the rows had not (a title misread lower) gave every battle after it the end, the ROUND STATS, the perks
+    // and the gems of the battle before, and the last battle's fell out. (Seen in the code on 2026-12-27: no row of
+    // the 247 folders kept then says the two parted.)
+    if !rowsBattle.isEmpty {
+        for row in rows where row["driverBattle"] == nil && rowsBattle[battleOf(row)] == nil { rowsBattle[battleOf(row)] = battleOf(row) }
+        // (A number no row says, of a battle that got no row: the battle of the nearest number below it.)
+        func placed(_ object: [String: Any]) -> [String: Any] {
+            let drivers = battleOf(object)
+            var placed = object
+            placed["battle"] = rowsBattle[drivers] ?? rowsBattle.keys.filter { $0 < drivers }.max().flatMap { rowsBattle[$0] } ?? numbers.first ?? 1
+            return placed
+        }
+        events = events.map(placed)
+        sweeps = sweeps.map(placed)
+        warnings.append("events put in the rows' battles (the capture counted the run's battles otherwise)")
     }
     return numbers.map { number in
         SummaryPart(battle: number,

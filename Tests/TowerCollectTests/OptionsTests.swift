@@ -246,6 +246,17 @@ import Testing
         let tournament = try parseOptions(["--auto-start", "--tournament", "--ticket-gems", "50"])
         let entered = optionsOnRelaunch(tournament, done: DoneBefore(battleStarted: true, tournamentEntered: true))
         #expect(!entered.tournament && entered.ticketGems == 0 && !entered.autoStart)
+        // Its battle may be the one found, and the farm that was to follow it was the first process's to know:
+        // a farm follows with auto-restart on, as after one entered from the main menu. (Until 2026-12-27 a run
+        // started again during a tournament stopped at its box, whatever --auto-restart said.)
+        #expect(entered.tournamentEnteredBefore && !optionsOnRelaunch(tournament, done: DoneBefore()).tournamentEnteredBefore)
+        let optionsWas = options
+        defer { options = optionsWas }
+        options = entered
+        #expect(farmAfterATournamentCarriedOn() == Driver.Farm(tier: nil, dissonant: nil, onlyWithRestart: true))
+        #expect(farmGoesOn(farmAfterATournamentCarriedOn()!, autoRestart: true) && !farmGoesOn(farmAfterATournamentCarriedOn()!, autoRestart: false))
+        options = optionsOnRelaunch(tournament, done: DoneBefore())
+        #expect(farmAfterATournamentCarriedOn() == nil)
         // Not known what the run had done: as if it had been entered.
         let unknown = optionsOnRelaunch(tournament, done: nil)
         #expect(!unknown.tournament && unknown.ticketGems == 0 && !unknown.autoStart && !unknown.askedBattleDone)

@@ -105,6 +105,9 @@ func look() -> Look? {
 // Ways to stop that do not need the terminal. Ctrl-C needs the terminal in front, and when the
 // script is clicking with the real mouse (--foreground-clicks) the user cannot get there.
 
+/// Whether a speed is one the control steps to by halves (x1.0, x1.5 … x6.0), and not the top the speed perk gives.
+func onTheHalves(_ speed: Double) -> Bool { abs(speed * 2 - (speed * 2).rounded()) < 0.01 }
+
 /// How many clicks take the speed from `speed` to `target`, `step` at a time: forty at most.
 /// (The limit is put on before the figure is made a whole number, which a huge one cannot be.)
 ///
@@ -112,9 +115,20 @@ func look() -> Look? {
 /// from there each click is a step. Counted as steps all the way, x0.0 to x5.0 at 0.5 a step is
 /// ten clicks, and the tenth goes on to x5.5 where the game allows it (a battle with the
 /// "Increase Max Game Speed" perk: the run of 2026-12-03 20:44).
+///
+/// With that perk the control's last click is not a step: the perk adds x1.00 and a part more by the Standard
+/// Perks Bonus lab (x1.14 on 2026-12-27), so the ladder ends x5.5, x6.0, x6.1, and from x6.1 a click down is
+/// x6.0. A speed between two steps is that top, and stands one rung over the step under it. (Counted as a fifth
+/// of a step, x6.1 was eleven clicks from x0.0, which is x6.0, and a twelfth sent after a look: two bursts for
+/// each of the tool's pauses of 2026-12-27 from 18:19 on.)
 func speedClicks(from speed: Double, to target: Double, step: Double) -> Int {
-    /// Where x0.0 stands on the ladder of steps: one step under x1.0.
-    func rung(_ value: Double) -> Double { value == 0 && step > 0 && step < 1 ? 1 - step : value }
+    /// Where a speed stands on the ladder of steps: x0.0 one step under x1.0, the top one over the step under it.
+    func rung(_ value: Double) -> Double {
+        if value == 0 && step > 0 && step < 1 { return 1 - step }
+        guard step > 0, value.isFinite, value < 1000 else { return value }
+        let steps = value / step
+        return abs(steps - steps.rounded()) < 0.01 ? value : steps.rounded(.up) * step
+    }
     let clicks = (abs(rung(target) - rung(speed)) / step).rounded()
     return clicks.isFinite ? Int(min(40, max(0, clicks))) : 40
 }
@@ -451,7 +465,10 @@ func setSpeed(_ target: Double, must: Bool = true, firstSeen: ((Double) -> Void)
         // from x0.0 a click goes to x1.0, which is no step. (Learned from that, it was 1.0 where the
         // step is 0.5: every burst sent half the clicks it should, and a speed took several looks
         // to reach. Seen on the live run of 2026-12-05.)
-        if let before = last, before != speed.value, speedStep == nil, sent == 1, before >= 1, speed.value >= 1 { speedStep = abs(speed.value - before) }
+        // (Nor from the click between x6.0 and the top with the speed perk, x6.1: a tenth is no step either.)
+        if let before = last, before != speed.value, speedStep == nil, sent == 1, before >= 1, speed.value >= 1, onTheHalves(before), onTheHalves(speed.value) {
+            speedStep = abs(speed.value - before)
+        }
         if watch.saw(speed.value, last: last) {
             say(warning("The game speed stays at x\(speed.value); x\(target) is not on offer. Carrying on at x\(speed.value)."))
             return .notOffered(speed.value)
@@ -1108,19 +1125,45 @@ func endedFile() -> String { options.autoRestart ? "battle-ended-\(captureStamp(
 /// Clicks RETRY on the box a battle ended on until the box has gone: true when it has. A panel
 /// left open over the box is closed first. A box with no RETRY (a tournament's) is never tapped,
 /// and stays: false.
+///
+/// A look the recogniser gave nothing for says nothing of the box: it is looked at again, for as long as an
+/// outage is waited out, and the run is ended for `./capture` to start again when one is due
+/// (`restartIfRecognitionIsOut`). Until 2026-12-27 such a look was "the box has gone": with recognition failing
+/// as a battle ended (the end box's perk list and ROUND STATS are the most it reads in a battle), RETRY was said
+/// to be tapped with nothing tapped, a battle was waited for ten minutes, and the run ended with a status
+/// `./capture` does not start again for.
 func clickRetry() -> Bool {
-    for _ in 0..<6 where !stopRequested {
-        guard let seen = look() else { pause(0.5); continue }
+    var tries = 0
+    let unreadUntil = Date().addingTimeInterval(RecogniserOutage.patience + 30)
+    while tries < 6, !stopRequested {
+        guard let seen = look() else { tries += 1; pause(0.5); continue }
+        if seen.screen == .unreadable, Date() < unreadUntil {
+            restartIfRecognitionIsOut()
+            pause(1)
+            continue
+        }
+        tries += 1
         // A panel left open over the box (ROUND STATS, the perks) hides RETRY: close it first.
         if closePopUp(seen) { continue }
         guard let retry = retryButton(in: seen.words) else {
-            if seen.screen != .battleEnded { return true }
+            if seen.screen != .battleEnded, seen.screen != .unreadable { return true }
             pause(0.5)
             continue
         }
         tap(seen.point(retry), wait: 1.2, purpose: .retry)
     }
     return false
+}
+
+/// Between a battle's end and the next one's set-up the loop's own asking is not reached (`runStats`): asked here,
+/// whether text recognition has been out long enough for the run to end itself and be started again.
+func restartIfRecognitionIsOut(now: Date = Date()) {
+    guard scriptedGame == nil else { return }
+    if RecogniserOutage.restartDue(failingSince: recogniser.failingSince, now: now, underScript: RecogniserOutage.underScript, stuck: recognitionGate.stuck,
+                                   failingsBegun: recogniser.failingsBegun) {
+        recordRecogniserTroubles()
+        restartForRecognition()
+    }
 }
 
 /// Whether the tournament asked for waits for the Mac to be plugged in: said, in the log and to the
@@ -1185,7 +1228,8 @@ func restartBattle() -> Bool {
     let presets = presetsForNextBattle(tournamentHeld: held)
     // The kind of the battle asked for, now that it is the one that comes. (Not into a tournament just entered:
     // it has none, and what was asked for before it was let go as it was asked.)
-    if !left, driver.nextTier != nil { takeKindNext() }
+    // (And its upgrade preset, before the perks are held against it.)
+    if !left, driver.nextTier != nil { takeKindNext(); takePresetNext() }
     if !left, atMenu || dissonantMade || driver.nextTier != nil || presets || options.dissonant != nil || cardsSwapped() != nil || perksDifferNow() {
         // Asked for from the phone: another tier, another card preset or Workshop preset, and all are
         // the main menu's. HOME, the cards, and the BATTLE button is `pauseAtOnce`'s to click (with the

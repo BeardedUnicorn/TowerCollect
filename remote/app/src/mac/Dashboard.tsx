@@ -24,7 +24,7 @@ import { stillWaiting, useRemote } from '../remote';
 import { Enemies } from '../screens/Live';
 import { captureTrouble, endBattleQuestion, offered, situation } from '../standing';
 import { colour, enemyColour } from '../theme';
-import { Chevron, ConfirmButton, EmptyState, Icon, Mark, PauseIcon, PlayIcon, Setting, Sheet, Stepper, Switch } from '../ui';
+import { Chevron, ConfirmButton, EmptyState, Icon, Mark, PauseIcon, PlayIcon, Setting, Sheet, SpeedStepper, Switch } from '../ui';
 import { whenOf } from './clock';
 import { Dock, Logs, useLogNews, type LogNews } from './Dock';
 import { answered, dashKey, keyName, logAll, logOff, showOf, sliceOf, startUi, viewOf, viewsOf, type DashUi, type LogFilter, type WaveSlice } from './keys';
@@ -255,7 +255,7 @@ function Controls({ away, stale, onStart }: { away: boolean; stale: boolean; onS
       {away && <h3 className="mac-controls-of"><i className="dot live" />Live capture{where && <small>{where}</small>}</h3>}
       <Setting label="Game speed" hint={changed ? `now ${speedText(status.gameSpeed!)}` : undefined}>
         {changed && <button type="button" className={'button small solid' + (waiting('setSpeed') ? ' busy' : '')} disabled={!driving || stale || waiting('setSpeed')} onClick={() => actions.send('setSpeed', { speed })}>{waiting('setSpeed') ? 'Setting…' : 'Set'}</button>}
-        <Stepper label="game speed" value={speed} min={0.5} max={10} step={0.5} onChange={setSpeed} format={speedText} />
+        <SpeedStepper value={speed} top={status.gameSpeedTop} onChange={setSpeed} />
       </Setting>
       <div className={waiting('setAutoRestart') ? 'busy' : ''} title="Start the same battle again each time one ends">
         <Setting label="Auto-restart" hint={may.autoRestartWhy ?? undefined}>
@@ -687,8 +687,10 @@ export function Dashboard({ data, viewer, onStart, onHistory, onSetup, onRetry, 
   }, [data.frames.view]);
 
   // The terminal's keys.
-  const latest = useRef({ ui, hello, status, shown, help, stale });
-  latest.current = { ui, hello, status, shown, help, stale };
+  // (How the run stands, for the keys that ask something of it.)
+  const phase = situation(remote).phase;
+  const latest = useRef({ ui, hello, status, shown, help, stale, phase });
+  latest.current = { ui, hello, status, shown, help, stale, phase };
   useEffect(() => {
     const pressed = (event: KeyboardEvent) => {
       // Any key puts the keys away, as in the terminal.
@@ -711,7 +713,11 @@ export function Dashboard({ data, viewer, onStart, onHistory, onSetup, onRetry, 
       // With the agent lost there is nobody to ask.
       if (latest.current.stale) return;
       if (outcome.step) viewer.step(outcome.step, outcome.withShow ? { ...showOf(outcome.ui, saidStatus), seq: seq.current } : undefined);
-      if (outcome.command) actions.send(outcome.command);
+      // p and u are the Pause and Resume buttons' keys, and ask only what the buttons would: with nothing running,
+      // or nothing paused, the button is not offered, and a key that asked all the same got a refusal for an answer
+      // (until 2026-12-27).
+      const asks = outcome.command === 'pause' ? latest.current.phase === 'running' : outcome.command === 'resume' ? latest.current.phase === 'paused' : true;
+      if (outcome.command && asks) actions.send(outcome.command);
     };
     window.addEventListener('keydown', pressed);
     return () => window.removeEventListener('keydown', pressed);

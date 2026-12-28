@@ -139,8 +139,10 @@ func leanFilmDue(tile: Int) -> Bool {
     let now = driver.waveNow ?? filmed
     if tile < filmed || tile > now + 10 { return true }
     if options.demonOnSecondWind, !driver.demon.isOff, driver.demon.taps == 0 { return true }
-    // Tapped, and a card swap waits for the count to say so.
-    if driver.demon.tapUnconfirmed != nil, let order = cardSwapOrder, order.fromWave == nil { return true }
+    // Tapped, and the count has yet to say so: a card swap waits for it, and so does Nuke's watch, which goes by
+    // the count of Second Wind (`nukeWatchOn`). (Filmed on only for a swap until 2026-12-27: with Second Wind seen
+    // on the bar and Demon Mode tapped in one wave, the next film was fifty waves on, and Nuke was not watched for.)
+    if driver.demon.tapUnconfirmed != nil { return true }
     if let next = collection.nextFilm, tile >= next { return true }
     if collection.nextFilm == nil { return true }
     return false

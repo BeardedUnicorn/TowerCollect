@@ -1,11 +1,11 @@
 // The upgrade presets' editor: what a change writes, and what it leaves alone.
 
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { useState } from 'react';
+import { act, useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { PresetsSaved } from '@towercollect/protocol/presets';
 import { PresetEditor, type PresetsDesk, type PresetsDraft } from './PresetEditor';
-import { copyPreset, entriesOf, fileOf, moveEntry, nameTaken, perksOf, presetIn, setEntry, setPerks, textOf, withGoal, type PresetFile } from './presetEdit';
+import { copyPreset, entriesOf, fileOf, moveEntry, nameTaken, perksOf, presetIn, setEntry, setPerks, statNamed, textOf, withGoal, wrongWith, type PresetFile } from './presetEdit';
 
 afterEach(cleanup);
 
@@ -28,6 +28,17 @@ describe('the file', () => {
     expect(textOf(setEntry(file, 'Farm', 0, withGoal(health, 'gain', 75)))).toBe(text.replace('"gain": 50', '"gain": 75'));
     // (The goal stands where the old one stood.)
     expect(Object.keys(withGoal(health, 'max', 1))).toEqual(['stat', 'to', 'why']);
+  });
+
+  // A file written by hand may name an upgrade as the SDK does, or without the spaces: the tool takes both.
+  it('knows an upgrade by either name the tool takes it by, whatever its case, spaces and slashes', () => {
+    const named = [...stats, { name: 'Defense %', stat: 'Defense Percent', tab: 'defense', max: 6000 }, { name: 'Damage / Meter', tab: 'attack', max: 200 }];
+    expect(statNamed(named, 'Defense Percent')?.name).toBe('Defense %');
+    expect(statNamed(named, 'defense %')?.name).toBe('Defense %');
+    expect(statNamed(named, 'damage/meter')?.name).toBe('Damage / Meter');
+    expect(statNamed(named, 'Thorns')).toBeUndefined();
+    expect(wrongWith({ stat: 'Defense Percent', to: 100 }, named)).toBeNull();
+    expect(wrongWith({ stat: 'Defense Percent', to: 7000 }, named)).toBe('Defense % goes no higher than 6000.');
   });
 
   it('copies a preset without what only one may answer to', () => {
@@ -91,6 +102,39 @@ const rows = () => within(screen.getByRole('list', { name: 'what is bought, in o
 const order = () => rows().map((row) => (within(row).getByRole('combobox', { name: /^upgrade/ }) as HTMLSelectElement).value);
 
 describe('the editor', () => {
+  it('says a row\'s own place again after a move by number, so that leaving the field again moves nothing', async () => {
+    render(<Editor desk={aDesk()} />);
+    await screen.findByRole('button', { name: /^move Health/ });
+    const before = order();
+    const place = screen.getByRole('textbox', { name: `place of ${before[2]}` }) as HTMLInputElement;
+    fireEvent.change(place, { target: { value: '1' } });
+    fireEvent.blur(place);
+    const moved = [before[2], before[0], before[1]];
+    expect(order()).toEqual(moved);
+    // The third row's field is the third row's: it says 3, and left again it moves nothing.
+    const third = screen.getByRole('textbox', { name: `place of ${moved[2]}` }) as HTMLInputElement;
+    expect(third.value).toBe('3');
+    fireEvent.blur(third);
+    expect(order()).toEqual(moved);
+  });
+
+  it('keeps what was changed while a save was being checked, as changes not saved yet', async () => {
+    let answer: (said: PresetsSaved) => void = () => {};
+    const desk = { ...aDesk(), save: vi.fn((_text: string, _stamp: string) => new Promise<PresetsSaved>((resolve) => { answer = resolve; })) };
+    render(<Editor desk={desk} />);
+    fireEvent.keyDown(await screen.findByRole('button', { name: /^move Health/ }), { key: 'ArrowDown' });
+    const saved = order();
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    // Changed again while the tool reads the file through.
+    fireEvent.keyDown(screen.getByRole('button', { name: /^move Health/ }), { key: 'ArrowDown' });
+    const later = order();
+    expect(later).not.toEqual(saved);
+    await act(async () => { answer({ ok: true, stamp: 'after', backup: 'out/presets-backup/x.json' }); });
+    expect(order()).toEqual(later);
+    // And it is still to be saved: the file has the order of the first press.
+    expect((screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
   it('moves an entry by its handle\'s arrow keys and by a new number, and saves over the file it read', async () => {
     const desk = aDesk();
     render(<Editor desk={desk} />);
@@ -143,11 +187,30 @@ describe('the editor', () => {
     expect(first).toHaveProperty('value', '149');
   });
 
-  it('tells a player with a capture running that it keeps the presets it has', async () => {
+  it('says which preset a tournament is bought for by, and writes the change to that preset alone', async () => {
+    const desk = aDesk();
+    render(<Editor desk={desk} />);
+    const tournaments = await screen.findByRole('switch', { name: 'bought by in a tournament' });
+    expect(tournaments.getAttribute('aria-checked')).toBe('false');
+    fireEvent.click(tournaments);
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await screen.findByText(/^Saved\./);
+    const written = JSON.parse(desk.save.mock.calls[0][0]);
+    expect(written.Farm.tournament).toBe(true);
+    expect('tournament' in written.Push).toBe(false);
+    // Turned off again, the key is gone, not false.
+    fireEvent.click(screen.getByRole('switch', { name: 'bought by in a tournament' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(desk.save.mock.calls.length).toBe(2));
+    expect('tournament' in JSON.parse(desk.save.mock.calls[1][0]).Farm).toBe(false);
+  });
+
+  it('tells a player with a capture running that its next battle takes the presets up', async () => {
     render(<Editor desk={aDesk()} capturing />);
     fireEvent.click(await screen.findByRole('button', { name: 'Rush' }));
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-    expect(await screen.findByText(/goes on with the presets it was started with/)).toBeTruthy();
+    // (Until 2026-12-27 it went on with those it was started with, and said so.)
+    expect(await screen.findByText(/takes these up at its next battle: the battle in hand is bought for as it was/)).toBeTruthy();
     expect(screen.getByText(/played again once it has ended/)).toBeTruthy();
   });
 });

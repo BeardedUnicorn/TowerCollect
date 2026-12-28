@@ -120,6 +120,9 @@ struct Options: Sendable {
     /// option: the battle --tier or --dissonant asks for was started by the run this start
     /// carries on, so a battle found in hand is that one or one after it, and none is queued.
     var askedBattleDone = false
+    /// Set with it: the run this start carries on had entered a tournament. Its battle may be the one found, and
+    /// the farm it was to be followed by is known to that process alone (`driver.farmAfterTournament`).
+    var tournamentEnteredBefore = false
     /// --observe: the run that drives the game sends it nothing. Every tap it would make is
     /// written to taps.jsonl as one not sent (GameIO.swift).
     var observe = false
@@ -576,6 +579,7 @@ func optionsOnRelaunch(_ given: Options, done: DoneBefore?) -> Options {
         options.autoStart = false
     }
     options.askedBattleDone = done?.battleStarted ?? false
+    options.tournamentEnteredBefore = done?.tournamentEntered ?? false
     if done?.dissonantStarted == true { options.dissonant = nil }
     return options
 }

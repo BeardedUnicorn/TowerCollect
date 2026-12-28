@@ -818,10 +818,29 @@ struct RunLevels: Sendable {
     func gained(_ key: UpgradeKey) -> Int { max(0, level(key) - workshopLevel(key)) }
 
     /// Free levels this stat has had this battle, by the export: its gain less what the tool bought
-    /// before the export was written.
+    /// before the export was written, and no more than its share of what the game counts for its tab.
+    ///
+    /// The tool knows only what this process bought. A start by `./capture` after a crash, or a capture begun
+    /// over a battle in hand, has bought nothing yet: every level gained before it read as free, a stat's rate
+    /// was several times its own, and its rungs were passed over as "left to free upgrades" for the rest of the
+    /// battle (seen in the code on 2026-12-27). The game counts the free levels of each tab itself
+    /// (`Free…UpgradesThisRound`: 127 a tab at wave 190, 631 at 900 and 1,738 at 3,124 on the farm of that day,
+    /// some 0.7 a wave), so where the stats of a tab seem to have had more than that between them, each is
+    /// brought down by the same part. Which stat the levels bought before were of is not known: by the part,
+    /// the tab's sum is right, and a stat bought much of is still said to have had too many.
     func freeSoFar(_ key: UpgradeKey) -> Int? {
-        guard let export = export, let run = export.runLevel(key) else { return nil }
-        return max(0, run - workshopLevel(key) - boughtBefore(key, export.writtenAt))
+        guard let export = export, let own = notBought(key, in: export) else { return nil }
+        guard let counted = export.freeThisRound[key.tab] else { return own }
+        // (Every stat the export lists for the tab, whether or not the table has it.)
+        let all = (0..<(export.levels[key.tab]?.count ?? 0)).reduce(0) { $0 + (notBought(UpgradeKey(tab: key.tab, index: $1), in: export) ?? 0) }
+        guard all > counted, all > 0 else { return own }
+        return Int((Double(own) * Double(max(0, counted)) / Double(all)).rounded(.down))
+    }
+
+    /// A stat's gain in an export, less what this process had bought of it by then.
+    private func notBought(_ key: UpgradeKey, in export: GameExport) -> Int? {
+        guard let run = export.runLevel(key) else { return nil }
+        return max(0, run - (workshop[key] ?? export.workshopLevel(key)) - boughtBefore(key, export.writtenAt))
     }
 
     /// Free levels a wave, as this battle has gone so far. Nil before an export from wave 10 on:

@@ -338,6 +338,47 @@ extension SharedStateTests {
         #expect(result.missing == [coins, "Lifesteal x2.50, but Knockback Force -70%"])
     }
 
+    // 2026-12-27: Farm named four bans and eleven ranks, the labs had room for three and seven, and the apps said
+    // "4 banned, 11 ranked. Set as the preset has them". The fourth ban was offered and taken at wave 2,421.
+    @Test func howManyOfAPresetsPerksTheLabsHaveRoomForIsSaidWithTheSetting() {
+        let fake = FakePerks(banned: [47, 45, 44], order: farm.order)
+        let (result, _) = working(fake, utility)
+        #expect(result.done && result.banSlots == 3 && result.rankSlots == 7)
+        #expect(perksWaiting(utility, result) == "3 of \(utility.ban.count) bans fit the Ban Perks lab, 7 of \(utility.rank.count) ranks the Auto Pick Ranking lab: the rest wait for a level")
+        // A list the preset leaves out is not looked at, and nothing is said of one that all fits.
+        let ranked = working(fake, PerkSet(rank: [waves, coins]))
+        #expect(ranked.result.done && ranked.result.banSlots == nil && ranked.result.rankSlots == 7)
+        #expect(perksWaiting(PerkSet(rank: [waves, coins]), ranked.result) == nil)
+    }
+
+    // Until 2026-12-27 one try that did not finish left every later battle of the process to RETRY.
+    @Test func aSettingThatFailedRestsOneBattleAndIsGivenUpAfterThreeRunning() {
+        var refusal = PerksRefusal(preset: "Farm").failed("Farm")
+        #expect(refusal.failures == 1 && refusal.holdsBack("Farm") && !refusal.holdsBack("Farm"))
+        // Another preset's battle is not held back by it, and its own failure is counted from one.
+        #expect(!refusal.holdsBack("Push") && refusal.failed("Push") == PerksRefusal(preset: "Push", failures: 1, restNext: true))
+        refusal = refusal.failed("Farm").failed("Farm")
+        #expect(refusal.failures == 3 && refusal.holdsBack("Farm") && refusal.holdsBack("Farm"))
+    }
+
+    @Test func aBattleByRetryAfterAFailedSettingIsTriedAgainTheBattleAfter() throws {
+        let presets = ["Farm": UpgradePreset(name: "Farm", perks: PerkSet(ban: [regen, slow], rank: [coins, waves]))]
+        var export = GameExport(path: "", writtenAt: Date())
+        export.perkChoices = farm
+        export.perkChoices?.order = [10, 41] + farm.order.dropFirst(2)
+        export.cardPreset = "Farm"
+        let was = perksRefused.withLock { $0 }
+        defer { perksRefused.withLock { $0 = was } }
+        perksRefused.withLock { $0 = PerksRefusal(preset: "Farm").failed("Farm") }
+        #expect(!perksDiffer(export, presets: presets, asked: "auto", catalog: catalog))
+        #expect(perksDiffer(export, presets: presets, asked: "auto", catalog: catalog))
+        // Perks that are the preset's spend nothing of the rest: there was nothing to go to the main menu for.
+        perksRefused.withLock { $0 = PerksRefusal(preset: "Farm").failed("Farm") }
+        export.perkChoices?.order = farm.order
+        #expect(!perksDiffer(export, presets: presets, asked: "auto", catalog: catalog))
+        #expect(perksRefused.withLock { $0?.restNext } == true)
+    }
+
     @Test func aBattleByRetryIsLeftToTheMainMenuOnlyWhereItsPerksDiffer() throws {
         let presets = ["Farm": UpgradePreset(name: "Farm", perks: PerkSet(ban: [regen, slow], rank: [coins, waves])), "Push": UpgradePreset(name: "Push")]
         var export = GameExport(path: "", writtenAt: Date())
@@ -348,6 +389,16 @@ extension SharedStateTests {
             #expect(perksDiffer(export, presets: presets, asked: "auto", catalog: catalog) == differs, "\(card)")
         }
         #expect(!perksDiffer(nil, presets: presets, asked: "auto", catalog: catalog))
+        // The preset asked for from the apps is the one they are held against, also in a run that buys nothing
+        // (--no-upgrades leaves `options.upgrades` nil: until 2026-12-27 its perks went by the card preset's own).
+        let (optionsWas, askedWas) = (options, driver.presetAsked)
+        defer { (options, driver.presetAsked) = (optionsWas, askedWas) }
+        (options.upgrades, driver.presetAsked) = (nil, nil)
+        #expect(perksAskedBy() == "auto")
+        driver.presetAsked = "Push"
+        #expect(perksAskedBy() == "Push")
+        (options.upgrades, driver.presetAsked) = ("Farm", nil)
+        #expect(perksAskedBy() == "Farm")
     }
 }
 }

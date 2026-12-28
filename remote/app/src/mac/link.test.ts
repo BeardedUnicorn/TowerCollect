@@ -54,3 +54,16 @@ describe('what the Mac app asks the agent of one battle', () => {
     connection.close();
   });
 });
+
+describe('an agent the app could not start', () => {
+  beforeEach(() => { vi.useFakeTimers(); vi.stubGlobal('WebSocket', FakeSocket); });
+  afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+  // (Until 2026-12-27 whatever the app's own side said was dropped: "node was not found" read as "not running".)
+  it('says why, in the words of what went wrong', async () => {
+    const connection = new MacConnection(async () => { throw 'node was not found (set TOWER_NODE, or install it with Homebrew)'; });
+    connection.start();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(connection.state).toEqual({ up: false, why: 'the agent on this Mac is not running: node was not found (set TOWER_NODE, or install it with Homebrew)' });
+    connection.close();
+  });
+});

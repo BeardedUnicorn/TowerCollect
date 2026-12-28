@@ -63,6 +63,10 @@ test('with no capture the presets of a start are set in the game first, and then
   assert.deepEqual(machine.switches, ['cards Push', 'workshop Dissonant']);
   assert.equal(machine.captures.length, 1);
   assert.equal(command(id).state, 'running');
+  // The capture is told what was set for it, and when: the export it reads is from before, for up to five minutes.
+  const set = (machine.captures[0] as unknown as { set: { cards?: string; workshop?: string; at: number } | null }).set;
+  assert.deepEqual([set?.cards, set?.workshop], ['Push', 'Dissonant']);
+  assert.ok(set !== null && Date.now() - set.at < 5000);
   await agent.leave();
 });
 
@@ -161,7 +165,8 @@ test('an entry of the queue never ends a battle: each is asked for after the one
   await tap('queueAdd', tier('a', 9, { cards: 'Push', upgrades: 'Push', on: true }));
   await tap('queueAdd', tier('b', 3));
   await pause(120);
-  assert.deepEqual(asked(tool, 'start'), [{ kind: 'battle', when: 'next', tier: 9 }]);
+  // Its upgrade preset goes with it, for the perks the tool sets before the battle begins.
+  assert.deepEqual(asked(tool, 'start'), [{ kind: 'battle', when: 'next', tier: 9, upgrades: 'Push' }]);
   assert.deepEqual(asked(tool, 'setCardPreset'), [{ name: 'Push' }]);
   // What it buys is not changed under the battle in hand.
   assert.deepEqual(asked(tool, 'setUpgradePreset'), []);
@@ -170,7 +175,8 @@ test('an entry of the queue never ends a battle: each is asked for after the one
   assert.deepEqual(asked(tool, 'setUpgradePreset'), [{ name: 'Push' }]);
   await tool.say(running({ battle: 2, tier: 9, wave: 1 }));
   await pause(60);
-  assert.deepEqual(asked(tool, 'start').at(-1), { kind: 'battle', when: 'next', tier: 3 });
+  // One that names none is on the card preset's own, said so: the entry before it named Push.
+  assert.deepEqual(asked(tool, 'start').at(-1), { kind: 'battle', when: 'next', tier: 3, upgrades: 'auto' });
   assert.ok(asked(tool, 'start').every((args) => args?.when === 'next'));
   await tool.say(started('BATTLE'));
   assert.equal(plans(store).queue, undefined);
@@ -314,6 +320,60 @@ test('a start by hand is made with auto-restart off while battles are queued', a
   await agent.leave();
 });
 
+test('Continue hands the first entry over though it was with a tool before the agent was started again', async () => {
+  const { plans: keep } = kept({ queue: { entries: [{ id: 'a', start: { kind: 'battle', tier: 9 } }], next: 'a', waiting: null } });
+  const { agent, store, socketFile, tap } = await anAgent(undefined, { plans: keep, queueSettleMs: 0 });
+  const tool = await aTool(socketFile, 'capture');
+  answering(tool);
+  await tool.say(running());
+  await pause(30);
+  assert.equal(plans(store).queue?.waiting, 'The agent was started again');
+  await tap('queueGo');
+  await pause(40);
+  assert.deepEqual(asked(tool, 'start'), [{ kind: 'battle', when: 'next', tier: 9, upgrades: 'auto' }]);
+  assert.equal(plans(store).queue?.next, 'a');
+  await agent.leave();
+});
+
+test('a tool started again between two battles of the queue, and waiting for one, is given the next', async () => {
+  const { agent, store, tap, socketFile } = await anAgent(undefined, { queueSettleMs: 0 });
+  await tap('start', { kind: 'battle', tier: 7, on: true });
+  const first = await aTool(socketFile, 'capture');
+  answering(first);
+  await first.say(running());
+  await tap('queueAdd', tier('a', 9));
+  await pause(60);
+  assert.equal(plans(store).queue?.next, 'a');
+  await first.gone();
+  // ./capture starts the tool again with the game at its main menu: it is in the game, and no battle shows.
+  const second = await aTool(socketFile, 'capture', 2);
+  answering(second);
+  await second.say(running({ state: 'starting', wave: null }));
+  await pause(40);
+  assert.deepEqual(asked(second, 'start'), []);
+  await second.say({ type: 'event', event: { at: Date.now(), kind: 'waitingForBattle', title: 'Waiting for a battle' } });
+  await pause(60);
+  // (Until 2026-12-27 it waited for a battle, the queue for one to be recorded, and nothing was said.)
+  assert.deepEqual(asked(second, 'start'), [{ kind: 'battle', when: 'next', tier: 9, upgrades: 'auto' }]);
+  assert.equal(plans(store).queue?.next, 'a');
+  await agent.leave();
+  // A capture that has had nothing of the queue yet, and says it waits a moment before it starts the battle it was
+  // started for, is not given the queue's in that battle's place.
+  const other = await anAgent(undefined, { queueSettleMs: 0 });
+  const fresh = await aTool(other.socketFile, 'capture');
+  answering(fresh);
+  await fresh.say(running({ state: 'starting', wave: null }));
+  await other.tap('queueAdd', tier('b', 9));
+  await fresh.say({ type: 'event', event: { at: Date.now(), kind: 'waitingForBattle', title: 'Waiting for a battle' } });
+  await pause(60);
+  assert.deepEqual(asked(fresh, 'start'), []);
+  // Once it records a battle, the queue's is asked for after it, as ever.
+  await fresh.say(running());
+  await pause(60);
+  assert.equal(asked(fresh, 'start').length, 1);
+  await other.agent.leave();
+});
+
 test('a queue kept over a start of the agent waits', async () => {
   const { plans: keep } = kept({ queue: { entries: [{ id: 'a', start: { kind: 'battle', tier: 9 } }], next: null, waiting: null } });
   const { agent, store, socketFile, tap } = await anAgent(undefined, { plans: keep, queueSettleMs: 0 });
@@ -344,7 +404,7 @@ test('a tool started again by ./capture is given the next battle again, with no 
   answering(second);
   await second.say(running());
   await pause(60);
-  assert.deepEqual(asked(second, 'start'), [{ kind: 'battle', when: 'next', tier: 9 }]);
+  assert.deepEqual(asked(second, 'start'), [{ kind: 'battle', when: 'next', tier: 9, upgrades: 'auto' }]);
   await agent.leave();
 });
 
@@ -469,6 +529,25 @@ test('a battle started without a preset it was asked for with is told', async ()
   await tool.say({ type: 'event', event: { at: Date.now(), kind: 'presetNotSet', title: 'The Workshop preset Dissonant was not set' } });
   await pause(20);
   assert.ok(one.pushed.some((note) => note.title === 'A preset was not set' && /Dissonant/.test(note.body ?? '')));
+  await one.agent.leave();
+});
+
+test('a battle that was to come and did not is told, and what the tool held from hours ago is not', async () => {
+  const one = await anAgent();
+  await one.phone(true);
+  const tool = await aTool(one.socketFile, 'capture');
+  await tool.say(running());
+  // RETRY's box stayed: the run ends with nothing wrong by its status. (Until 2026-12-27 nothing was said of it.)
+  await tool.say({ type: 'event', event: { at: Date.now(), kind: 'battleNotStarted', title: 'The next battle was not started: RETRY was tapped on the box the battle ended on, and the box stayed' } });
+  await tool.say({ type: 'event', event: { at: Date.now(), kind: 'tierNotAsAsked', title: 'The battle is on Tier 7, and Tier 9 was asked for' } });
+  await pause(20);
+  assert.ok(one.pushed.some((note) => note.title === 'The next battle was not started' && /RETRY/.test(note.body ?? '')));
+  assert.ok(one.pushed.some((note) => note.title === 'The battle is not on the tier asked for'));
+  // An end of a battle of the night before, held by the tool while the agent was away: kept, and no news.
+  const before = one.pushed.length;
+  await tool.say({ type: 'event', event: { at: Date.now() - 3 * 3600_000, kind: 'battleEnded', title: 'The battle ended at wave 4,500', tier: 7 } });
+  await pause(20);
+  assert.equal(one.pushed.slice(before).filter((note) => note.title).length, 0);
   await one.agent.leave();
 });
 

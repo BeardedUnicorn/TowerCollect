@@ -197,6 +197,11 @@ test('a key the database takes', () => {
 test('what a command may ask for', () => {
   assert.equal(speedAsked(5), 5);
   assert.equal(speedAsked(3.26), 3.5);
+  // Over the fastest by halves it is the control's top, which is no half: x6.1 on 2026-12-27, and x6.0 here until then.
+  assert.equal(speedAsked(6), 6);
+  assert.equal(speedAsked(6.1), 6.1);
+  assert.equal(speedAsked(6.14), 6.1);
+  assert.equal(speedAsked(6.5), 6.5);
   assert.equal(speedAsked(0), null);
   assert.equal(speedAsked('5'), null);
   assert.equal(tierAsked(7), 7);

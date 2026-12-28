@@ -3,6 +3,7 @@ import { maxTicketGems, type RemoteStatus, type RunSummary, nextTournamentOpenin
 import type { AccountLeague } from '@towercollect/protocol/account';
 import { leagueOf, movesIn, outcomeOf } from '@towercollect/protocol/stakes';
 import { count, duration, figure, speedText } from '../blocks/format';
+import { fastestAtStart } from '../speed';
 import { battleOf, mostQueued, type QueueEntry, type SetupStart, type StartSetup } from '@towercollect/protocol/plans';
 import { collectRows, doing, keepUpgradePreset, keepWithout, keptEvent, readUpgradePreset, readWithout } from '../collect';
 import { DissonantWorth } from '../account';
@@ -202,12 +203,14 @@ export function Start({ onStarted, roomy = false, expect }: {
   const [autoRestart, setAutoRestartState] = useState(() => (queued ? null : now.status?.autoRestart) ?? keptSwitch(restartKey) ?? now.status?.autoRestart ?? true);
   const restarts = autoRestart && !queued;
   const setAutoRestart = (on: boolean) => { setAutoRestartState(on); localStorage.setItem(restartKey, on ? '1' : '0'); };
-  const [speed, setSpeedState] = useState(() => now.status?.gameSpeed ?? keptNumber(speedKey, 0.5, 10) ?? 5);
-  const setSpeed = (value: number) => { setSpeedState(value); localStorage.setItem(speedKey, String(value)); };
-  // A capture's own are remembered too.
+  // The speed is what was chosen here, and no run's: a run stands at x6.0 or the game's top once it has the speed
+  // perk, at x1 while Demon Mode is waited for, and at a step less where its waves did not fit. (Until 2026-12-27 the
+  // run's was taken, also the last one's after it had ended: on 2026-12-25 the phone started "Tier 7, Game speed x6"
+  // so, a speed no battle begins at.) No faster than a battle begins: the tool goes on to the top with the perk.
+  const [speed, setSpeedState] = useState(() => keptNumber(speedKey, 0.5, fastestAtStart) ?? fastestAtStart);
+  const setSpeed = (value: number) => { const said = Math.min(fastestAtStart, value); setSpeedState(said); localStorage.setItem(speedKey, String(said)); };
+  // A capture's own auto-restart is remembered too.
   useRestartKept(now.status, queued);
-  const runsSpeed = now.status?.gameSpeed;
-  useEffect(() => { if (runsSpeed != null) localStorage.setItem(speedKey, String(runsSpeed)); }, [runsSpeed]);
   const [when, setWhen] = useState<StartWhen>('next');
   // Every wave filmed, or left to the tool (auto: lean once the tier is well recorded).
   const [everyWave, setEveryWave] = useState(() => localStorage.getItem('towercollect.everyWave') === '1');
@@ -256,21 +259,25 @@ export function Start({ onStarted, roomy = false, expect }: {
   // What has to be set in the game first: what is not what the next battle would have (the tool may hold another
   // preset for it, which a battle of the queue has asked for, and goes back to the farm's cards after a Dissonant run).
   const coming: Wanted = { cards: running?.cardPresetNext ?? inUse.cards, workshop: running?.workshopPresetNext ?? inUse.workshop };
-  const firstSet: Wanted = { ...(named.cards && (special || named.cards !== coming.cards) ? { cards: named.cards } : {}), ...(named.workshop && named.workshop !== coming.workshop ? { workshop: named.workshop } : {}) };
+  // With no capture, what is "in use" is the agent's last reading of the game's export, which the game writes every
+  // five minutes and the agent reads as often: a preset switched in the game by hand since is not in it. So what the
+  // player or a setup named is always set first there, and the tool taps nothing where it is in use already. (Left
+  // out as "in use" until 2026-12-27: with the game put on Push by hand, a setup of Farming cards started within
+  // minutes was played on Push. A capture says what is in use itself, and is believed.)
+  const sure = now.attached;
+  const firstSet: Wanted = {
+    ...(named.cards && (special || named.cards !== coming.cards || (!sure && wanted.cards !== undefined)) ? { cards: named.cards } : {}),
+    ...(named.workshop && (named.workshop !== coming.workshop || (!sure && wanted.workshop !== undefined)) ? { workshop: named.workshop } : {}),
+  };
+  // (A capture in hand is told of "auto" too: it may be on another preset.)
   const byPresets = (): CommandArgs => {
-    // (A capture in hand has its switches told apart, `switchesFirst`, and is told of "auto" too: it may be on another.)
-    const without = now.attached ? [] : readWithout();
+    const without = readWithout();
     return { ...(without.length > 0 ? { without } : {}), ...(chosen !== 'auto' || now.attached ? { upgrades: chosen } : {}) };
   };
-  /// A capture in hand that is to start a battle at once is given the switches this screen shows, where its own are other.
-  const switchesFirst = () => {
-    if (!now.status || !now.driving) return;
-    for (const { id } of collectRows) {
-      const on = !readWithout().includes(id), does = doing(now.status, id);
-      if (does !== undefined && does !== on) actions.send('setCollect', { what: id, on });
-    }
-    if (!everyWave && now.status.collectAsked === 'full') actions.send('setCollection', { name: 'auto' });
-  };
+  /// A capture in hand that is to start a battle is switched to what this screen shows by the agent, as it takes the
+  /// start (`withSwitches`; since 2026-12-27). Until then each switch that was other was a command of its own, sent
+  /// before the start: they stood though the start was refused, and none was sent to a capture with no status yet.
+  const switches: CommandArgs = now.attached ? { withSwitches: true } : {};
   const what = kind === 'dissonant' ? 'a Dissonant run' : kind === 'tournament' ? 'the tournament' : 'a battle';
   const label = kind === 'tournament' ? 'Enter the tournament' : `Start ${kind === 'dissonant' ? 'Dissonant ' : ''}Tier ${tier}`;
   const ending = inHand && when === 'now';
@@ -289,10 +296,9 @@ export function Start({ onStarted, roomy = false, expect }: {
   // Once a run is asked for, the Live screen is where it is watched.
   const collect = everyWave ? { collect: 'full' as const } : {};
   const start = () => {
-    switchesFirst();
     actions.send('start', kind === 'tournament'
-      ? { kind, when, on: restarts, speed, ...(ticketGems > 0 ? { ticketGems } : {}), ...collect, ...byPresets(), ...firstSet }
-      : { kind, tier, when, on: restarts, speed, ...(kind === 'dissonant' ? { dissonant } : {}), ...collect, ...byPresets(), ...firstSet });
+      ? { kind, when, on: restarts, speed, ...(ticketGems > 0 ? { ticketGems } : {}), ...collect, ...byPresets(), ...switches, ...firstSet }
+      : { kind, tier, when, on: restarts, speed, ...(kind === 'dissonant' ? { dissonant } : {}), ...collect, ...byPresets(), ...switches, ...firstSet });
     setWanted({});
     onStarted?.();
   };
@@ -455,8 +461,8 @@ export function Start({ onStarted, roomy = false, expect }: {
           <Setting label="Every wave" hint={everyWave ? 'Every wave is filmed, as for a tier not yet recorded' : 'Left to the tool: lean once the tier is well recorded, a film every 50 waves'}>
             <Switch label="every wave" on={everyWave} onChange={chooseEveryWave} />
           </Setting>
-          <Setting label="Game speed" hint="Set when the run starts">
-            <Stepper label="game speed" value={speed} min={0.5} max={10} step={0.5} onChange={setSpeed} format={speedText} />
+          <Setting label="Game speed" hint="Set when the run starts. With the speed perk the tool goes on to the game's fastest">
+            <Stepper label="game speed" value={speed} min={0.5} max={fastestAtStart} step={0.5} onChange={setSpeed} format={speedText} />
           </Setting>
         </div>
       </section>

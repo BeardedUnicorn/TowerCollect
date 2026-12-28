@@ -58,6 +58,9 @@ struct WaveRecord: Sendable {
     /// Wave numbers the title jumped over to reach this wave: the game never showed them (its
     /// Wave Skip card). Nil where a run did not record it.
     var skippedBefore: Int? = nil
+    /// The battle of the run the row says it is of (`rowBattle`), where a run read back has it: a battle that
+    /// began at no lower a wave than the last ended at is told by this alone.
+    var battle: Int? = nil
     /// Wave numbers the title was found past when the driver came back to it (from the upgrade
     /// panel, a sweep, a gem): skipped, or played unseen.
     var unseenBefore: Int? = nil
@@ -519,7 +522,12 @@ final class CaptureModel {
     var wavesBefore: Int { series[..<shownIndex].reduce(0) { $0 + $1.waves.count } }
     /// Set by a capture that has started a new battle: the next wave given is its first.
     var newBattleNext = false
-    func battleBegins() { newBattleNext = true }
+    /// When it was set: a pass filmed before that is the battle before's, however late it is read (`record`).
+    private var newBattleSince: Date? = nil
+    func battleBegins(at: Date = Date()) {
+        newBattleNext = true
+        newBattleSince = at
+    }
 
     /// Every run there is, as the link last told it (RunLibrary.swift): the strip at the top and
     /// the All runs view are drawn from it. Nil where no library is kept (a test, a plain log).
@@ -708,7 +716,11 @@ final class CaptureModel {
         // says so when it starts a battle (`battleBegins`); a run read back from its file has
         // every wave once, so there a lower wave can only be a new battle.
         let wave = newBattleNext ? wave : settled(wave)
-        let fresh = newBattleNext || (replaying && (waves.last.map { wave.wave < $0.wave || wave.tier != $0.tier } ?? false))
+        // (Or a row that says a later battle than the last: the rows' own count, which History goes by too
+        // (`digestFolder`). Without it the two battles of 2026-12-16 13:21, the first ended at wave 1 and the next
+        // first read at wave 2, were two in History and one in the run opened from it; until 2026-12-27.)
+        let later = waves.last.map { last in wave.battle.flatMap { number in last.battle.map { number > $0 } } ?? false } ?? false
+        let fresh = newBattleNext || (replaying && ((waves.last.map { wave.wave < $0.wave || wave.tier != $0.tier } ?? false) || later))
         newBattleNext = false
         if !fresh, let index = shownAlready(wave) {
             let old = waves[index]
@@ -823,14 +835,25 @@ final class CaptureModel {
         // depends on when the count was read: see below). A count that is lower than the last
         // is a new battle.
         if let previous = latestStats, let before = previous.counts["Total Enemies"], reading.wave > previous.lastWave, total >= before {
-            let span = Double(reading.lastWave - previous.lastWave)
+            // A count read as a wave begins was added by the waves before it; one read as a wave
+            // ends, by the waves up to and including it.
+            let numbers = reading.atEnd ? Array((previous.lastWave + 1)...reading.lastWave) : Array(previous.lastWave..<reading.lastWave)
+            // Of those, the ones that were played. A number the Wave Skip card jumped was not: it brought no enemies
+            // (TheTowerSDK, `waveSkip` and `roundKillVolume`: "a played wave brings…"), and each wave says how many
+            // were jumped to reach it (`skippedBefore`). Spread over every number until 2026-12-27, a wave after a
+            // skip had half its enemies and the number skipped the other half: with about one number in five skipped,
+            // the enemies a wave came out a sixth low, in the chart and in the ratio to the spawn rate.
+            let jumped = Set(waves.lazy.filter { $0.wave > numbers[0] && $0.wave <= numbers[numbers.count - 1] + 1 }.flatMap { wave -> [Int] in
+                let skipped = wave.skippedBefore ?? 0
+                return skipped > 0 ? Array(max(1, wave.wave - skipped)..<wave.wave) : []
+            })
+            let played = numbers.filter { !jumped.contains($0) }
+            let span = Double(max(1, played.count))
             var parts: [String: Double] = [:]
             for (name, count) in reading.counts where name != "Total Enemies" {
                 parts[name] = (count - (previous.counts[name] ?? 0)) / span
             }
-            // A count read as a wave begins was added by the waves before it; one read as a wave
-            // ends, by the waves up to and including it.
-            for wave in reading.atEnd ? Array((previous.lastWave + 1)...reading.lastWave) : Array(previous.lastWave..<reading.lastWave) {
+            for wave in played.isEmpty ? numbers.suffix(1) : played {
                 let rate = waves.last { $0.wave == wave }?.spawnRate ?? waves.last { $0.wave <= wave }?.spawnRate
                 gains.append(WaveGain(wave: wave, total: (total - before) / span, parts: parts, spawnRate: rate))
             }
@@ -853,7 +876,12 @@ final class CaptureModel {
         // pass at a wave lower than the battle in hand has reached.
         // (Only there: a capture's passes are read from their film a little after they are made,
         // and one read late is at a lower wave than the newest without being another battle's.)
-        if newBattleNext || awaitsFirstWave || (replaying && (sweep.wave.flatMap { wave in waves.last.map { wave < $0.wave } } ?? false)) {
+        // Not one filmed before the new battle was said to begin: a battle's last film is read on its own lane, and
+        // with the tower fallen a second or two after it the pass came here once the next battle had been told. It
+        // was kept for that battle, which then began with the old one's Battle Report and coins, and had its end as
+        // its first pass (until 2026-12-27; the files, which go by the time, were right).
+        let ofTheBattleBefore = newBattleNext && !awaitsFirstWave && (sweep.at.flatMap { at in newBattleSince.map { at < $0 } } ?? false)
+        if !ofTheBattleBefore, newBattleNext || awaitsFirstWave || (replaying && (sweep.wave.flatMap { wave in waves.last.map { wave < $0.wave } } ?? false)) {
             held.sweeps.append(sweep)
             return
         }

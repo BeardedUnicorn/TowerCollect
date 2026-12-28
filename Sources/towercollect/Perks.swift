@@ -1050,7 +1050,8 @@ func offerPerkChoice(home: Bool = false) {
     var stopped: SpeedOutcome? = nil
     defer {
         if !stopRequested, AfterPause.step(pause: stopped) == .setSpeedAgain,
-           let said = AfterPause.warning(for: setSpeed(options.gameSpeed, must: false), after: "for a perk to be picked") {
+           // (The most this battle offers, where it has said so: asked for more, it says so again, four seconds each time.)
+           let said = AfterPause.warning(for: setSpeed(speedToSet(), must: false), after: "for a perk to be picked") {
             print(timePrefix(stamp()) + warning(said))
         }
         if !stopRequested, !over, !home { _ = showStats() }
