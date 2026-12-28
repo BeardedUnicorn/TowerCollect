@@ -206,6 +206,8 @@ struct RemoteCommandTests {
         #expect(speedAsked(5) == 5)
         #expect(speedAsked(3.26) == 3.5)
         #expect(speedAsked(0.5) == 0.5)
+        // Over the fastest by halves it is the control's top, no half: x6.1 on 2026-12-27, which was x6.0 here.
+        #expect(speedAsked(6) == 6 && speedAsked(6.1) == 6.1 && speedAsked(6.14) == 6.1 && speedAsked(6.5) == 6.5)
         #expect(speedAsked(nil) == nil && speedAsked(0) == nil && speedAsked(-1) == nil && speedAsked(.infinity) == nil && speedAsked(101) == nil)
     }
 

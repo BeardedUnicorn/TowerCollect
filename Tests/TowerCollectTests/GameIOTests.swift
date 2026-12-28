@@ -433,6 +433,29 @@ extension SharedStateTests {
 
     // MARK: What follows
 
+    // 2026-12-27: asked for x6.5 from the Mac app, the game stood at x6.1. The speed perk adds x1.00 and a part
+    // more by a lab, which the control gives as one last click over x6.0; the tool had stopped at x6.0.
+    @Test func withTheSpeedPerkTheGameIsRaisedPastTheLastHalfToItsTop() {
+        let seenBefore = driver.speedSeen
+        defer { driver.speedSeen = seenBefore }
+        func raised(over ladder: [String], from reached: Double) -> (top: Double, taps: Int) {
+            var at = 0
+            let game = ScriptedGame { tap in
+                if let tap = tap, tap.purpose == .speed, at < ladder.count - 1 { at += 1 }
+                return look(battle.map { $0.0 == "x5.0" ? (ladder[at], $0.1, $0.2) : $0 })
+            }
+            let ran = withScriptedGame(game) { speedToItsTop(above: reached) }
+            return (ran.result, ran.taps.count { $0.purpose == .speed })
+        }
+        // One click that raised it, and one that found no more.
+        #expect(raised(over: ["x6.0", "x6.1"], from: 6) == (6.1, 2))
+        #expect(driver.speedSeen == 6.1)
+        // No part over x1.00 (the lab not researched): x6.0 is the top, found by the one click.
+        #expect(raised(over: ["x6.0"], from: 6) == (6, 1))
+        // A look that does not show the speed just reached taps nothing.
+        #expect(raised(over: ["x5.0", "x5.5"], from: 6) == (6, 0))
+    }
+
     @Test func endBattleStopsTheRunWhateverAutoRestartSaysButForABattleAskedFor() {
         func end() -> Bool {
             queueDriverCommand(DriverCommand(name: "endBattle", battle: driver.battles))

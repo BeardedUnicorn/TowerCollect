@@ -83,10 +83,12 @@ struct DriverOutcome: Sendable, Equatable {
 }
 
 /// The speed a command asked for, as the game counts it (in halves, up to what it could ever
-/// offer), or nil for one it could not mean.
+/// offer), or nil for one it could not mean. One over the fastest the game goes by halves (x6.0, with the speed
+/// perk) is the control's top, which is no half (x6.1 on 2026-12-27): it is kept, to the tenth the game writes,
+/// and the game gives the most it has. (Rounded to a half until 2026-12-27, x6.1 was x6.0.)
 func speedAsked(_ value: Double?) -> Double? {
     guard let value = value, value.isFinite, value > 0, value <= 100 else { return nil }
-    return (value * 2).rounded() / 2
+    return value > SpeedPerk.topWithout + SpeedPerk.adds ? (value * 10).rounded() / 10 : (value * 2).rounded() / 2
 }
 
 /// The battle asked for (`options.tier`, `options.dissonant`) is to come after the battle in hand:
@@ -246,8 +248,9 @@ private func perform(_ command: DriverCommand, at moment: DriverMoment) -> Drive
                 // The game's own highest: the run goes on at what it has.
                 runAtSpeed(nearest)
                 chooseSpeed(nearest)
+                if nearest < speed { noteSpeedTop(nearest) }
                 recordEvent("speedSet", ["speed": nearest, "asked": speed, "by": "remote"])
-                return .did("The game does not offer x\(speed): it is at x\(nearest)")
+                return .did(nearest < speed ? "The game goes no faster than x\(nearest) now: it is at that" : "The game does not offer x\(speed): it is at x\(nearest)")
             case .unread:
                 runAtSpeed(before)
                 chosenGameSpeed = chosenBefore

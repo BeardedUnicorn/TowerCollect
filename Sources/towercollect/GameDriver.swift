@@ -105,6 +105,9 @@ func look() -> Look? {
 // Ways to stop that do not need the terminal. Ctrl-C needs the terminal in front, and when the
 // script is clicking with the real mouse (--foreground-clicks) the user cannot get there.
 
+/// Whether a speed is one the control steps to by halves (x1.0, x1.5 … x6.0), and not the top the speed perk gives.
+func onTheHalves(_ speed: Double) -> Bool { abs(speed * 2 - (speed * 2).rounded()) < 0.01 }
+
 /// How many clicks take the speed from `speed` to `target`, `step` at a time: forty at most.
 /// (The limit is put on before the figure is made a whole number, which a huge one cannot be.)
 ///
@@ -112,9 +115,20 @@ func look() -> Look? {
 /// from there each click is a step. Counted as steps all the way, x0.0 to x5.0 at 0.5 a step is
 /// ten clicks, and the tenth goes on to x5.5 where the game allows it (a battle with the
 /// "Increase Max Game Speed" perk: the run of 2026-12-03 20:44).
+///
+/// With that perk the control's last click is not a step: the perk adds x1.00 and a part more by the Standard
+/// Perks Bonus lab (x1.14 on 2026-12-27), so the ladder ends x5.5, x6.0, x6.1, and from x6.1 a click down is
+/// x6.0. A speed between two steps is that top, and stands one rung over the step under it. (Counted as a fifth
+/// of a step, x6.1 was eleven clicks from x0.0, which is x6.0, and a twelfth sent after a look: two bursts for
+/// each of the tool's pauses of 2026-12-27 from 18:19 on.)
 func speedClicks(from speed: Double, to target: Double, step: Double) -> Int {
-    /// Where x0.0 stands on the ladder of steps: one step under x1.0.
-    func rung(_ value: Double) -> Double { value == 0 && step > 0 && step < 1 ? 1 - step : value }
+    /// Where a speed stands on the ladder of steps: x0.0 one step under x1.0, the top one over the step under it.
+    func rung(_ value: Double) -> Double {
+        if value == 0 && step > 0 && step < 1 { return 1 - step }
+        guard step > 0, value.isFinite, value < 1000 else { return value }
+        let steps = value / step
+        return abs(steps - steps.rounded()) < 0.01 ? value : steps.rounded(.up) * step
+    }
     let clicks = (abs(rung(target) - rung(speed)) / step).rounded()
     return clicks.isFinite ? Int(min(40, max(0, clicks))) : 40
 }
@@ -451,7 +465,10 @@ func setSpeed(_ target: Double, must: Bool = true, firstSeen: ((Double) -> Void)
         // from x0.0 a click goes to x1.0, which is no step. (Learned from that, it was 1.0 where the
         // step is 0.5: every burst sent half the clicks it should, and a speed took several looks
         // to reach. Seen on the live run of 2026-12-05.)
-        if let before = last, before != speed.value, speedStep == nil, sent == 1, before >= 1, speed.value >= 1 { speedStep = abs(speed.value - before) }
+        // (Nor from the click between x6.0 and the top with the speed perk, x6.1: a tenth is no step either.)
+        if let before = last, before != speed.value, speedStep == nil, sent == 1, before >= 1, speed.value >= 1, onTheHalves(before), onTheHalves(speed.value) {
+            speedStep = abs(speed.value - before)
+        }
         if watch.saw(speed.value, last: last) {
             say(warning("The game speed stays at x\(speed.value); x\(target) is not on offer. Carrying on at x\(speed.value)."))
             return .notOffered(speed.value)

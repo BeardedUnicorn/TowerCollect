@@ -3,6 +3,7 @@ import { maxTicketGems, type RemoteStatus, type RunSummary, nextTournamentOpenin
 import type { AccountLeague } from '@towercollect/protocol/account';
 import { leagueOf, movesIn, outcomeOf } from '@towercollect/protocol/stakes';
 import { count, duration, figure, speedText } from '../blocks/format';
+import { fastestAtStart } from '../speed';
 import { battleOf, mostQueued, type QueueEntry, type SetupStart, type StartSetup } from '@towercollect/protocol/plans';
 import { collectRows, doing, keepUpgradePreset, keepWithout, keptEvent, readUpgradePreset, readWithout } from '../collect';
 import { DissonantWorth } from '../account';
@@ -202,12 +203,14 @@ export function Start({ onStarted, roomy = false, expect }: {
   const [autoRestart, setAutoRestartState] = useState(() => (queued ? null : now.status?.autoRestart) ?? keptSwitch(restartKey) ?? now.status?.autoRestart ?? true);
   const restarts = autoRestart && !queued;
   const setAutoRestart = (on: boolean) => { setAutoRestartState(on); localStorage.setItem(restartKey, on ? '1' : '0'); };
-  const [speed, setSpeedState] = useState(() => now.status?.gameSpeed ?? keptNumber(speedKey, 0.5, 10) ?? 5);
-  const setSpeed = (value: number) => { setSpeedState(value); localStorage.setItem(speedKey, String(value)); };
-  // A capture's own are remembered too.
+  // The speed is what was chosen here, and no run's: a run stands at x6.0 or the game's top once it has the speed
+  // perk, at x1 while Demon Mode is waited for, and at a step less where its waves did not fit. (Until 2026-12-27 the
+  // run's was taken, also the last one's after it had ended: on 2026-12-25 the phone started "Tier 7, Game speed x6"
+  // so, a speed no battle begins at.) No faster than a battle begins: the tool goes on to the top with the perk.
+  const [speed, setSpeedState] = useState(() => keptNumber(speedKey, 0.5, fastestAtStart) ?? fastestAtStart);
+  const setSpeed = (value: number) => { const said = Math.min(fastestAtStart, value); setSpeedState(said); localStorage.setItem(speedKey, String(said)); };
+  // A capture's own auto-restart is remembered too.
   useRestartKept(now.status, queued);
-  const runsSpeed = now.status?.gameSpeed;
-  useEffect(() => { if (runsSpeed != null) localStorage.setItem(speedKey, String(runsSpeed)); }, [runsSpeed]);
   const [when, setWhen] = useState<StartWhen>('next');
   // Every wave filmed, or left to the tool (auto: lean once the tier is well recorded).
   const [everyWave, setEveryWave] = useState(() => localStorage.getItem('towercollect.everyWave') === '1');
@@ -455,8 +458,8 @@ export function Start({ onStarted, roomy = false, expect }: {
           <Setting label="Every wave" hint={everyWave ? 'Every wave is filmed, as for a tier not yet recorded' : 'Left to the tool: lean once the tier is well recorded, a film every 50 waves'}>
             <Switch label="every wave" on={everyWave} onChange={chooseEveryWave} />
           </Setting>
-          <Setting label="Game speed" hint="Set when the run starts">
-            <Stepper label="game speed" value={speed} min={0.5} max={10} step={0.5} onChange={setSpeed} format={speedText} />
+          <Setting label="Game speed" hint="Set when the run starts. With the speed perk the tool goes on to the game's fastest">
+            <Stepper label="game speed" value={speed} min={0.5} max={fastestAtStart} step={0.5} onChange={setSpeed} format={speedText} />
           </Setting>
         </div>
       </section>

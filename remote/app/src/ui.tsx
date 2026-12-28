@@ -1,6 +1,7 @@
 // The pieces the screens share.
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { speedShown, speedStep } from './speed';
 import { createPortal } from 'react-dom';
 import { chrome } from './theme';
 import type { Tone } from './standing';
@@ -31,6 +32,18 @@ export function Page({ title, context, actions, width = 'data', className, child
         {actions && <div className="page-actions">{actions}</div>}
       </header>
       {children}
+    </div>
+  );
+}
+
+/// The game's speed of the run in hand, by the stops the game has (speed.ts): halves, and then its top.
+export function SpeedStepper({ value, top, onChange }: { value: number; top?: number | null; onChange: (value: number) => void }) {
+  const less = speedStep(value, top, false), more = speedStep(value, top, true);
+  return (
+    <div className="stepper" role="group" aria-label="game speed">
+      <button type="button" onClick={() => onChange(less)} disabled={less === value} aria-label="less game speed">−</button>
+      <output>{speedShown(value, top)}</output>
+      <button type="button" onClick={() => onChange(more)} disabled={more === value} aria-label="more game speed">+</button>
     </div>
   );
 }

@@ -15,7 +15,7 @@ import { stillWaiting, useRemote } from '../remote';
 import { bestWaveOf, coinsOf, kindOf, kindWords, tabOf, tierOf, tournamentBest, usualOn, type Kind } from '../mac/runs';
 import { captureTrouble, endBattleQuestion, offered, situation, trouble, type Situation, type Tone } from '../standing';
 import { colour, enemyColour } from '../theme';
-import { Chevron, ConfirmButton, EmptyState, Fold, HexBadge, Notice, Panel, PauseIcon, Pill, PlayIcon, Setting, Sparkline, Stat, Stepper, Switch } from '../ui';
+import { Chevron, ConfirmButton, EmptyState, Fold, HexBadge, Notice, Panel, PauseIcon, Pill, PlayIcon, Setting, Sparkline, SpeedStepper, Stat, Switch } from '../ui';
 
 /// How the run stands, in one word or two and one tone: said once, at the top of the screen.
 function state(now: Situation): { tone: Tone; word: string } {
@@ -268,7 +268,7 @@ export function Live({ go }: { go: (tab: 'start' | 'history') => void }) {
             <div className="rows">
               <Setting label="Game speed" hint={speedChanged ? `now ${speedText(status.gameSpeed!)}` : undefined}>
                 {speedChanged && <button type="button" className="button" disabled={!may.speed} onClick={() => actions.send('setSpeed', { speed })}>Set</button>}
-                <Stepper label="game speed" value={speed} min={0.5} max={10} step={0.5} onChange={setSpeed} format={speedText} />
+                <SpeedStepper value={speed} top={status.gameSpeedTop} onChange={setSpeed} />
               </Setting>
               <Fold label="More controls">
                 <Setting label="Auto-restart" hint={may.autoRestartWhy ?? 'Retry the same tier when a battle ends'}>

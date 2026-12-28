@@ -54,6 +54,9 @@ struct RemoteStatus: Codable, Sendable, Equatable {
     var coinsPerHour: Double? = nil
     var wavesPerHour: Double? = nil
     var gameSpeed: Double? = nil
+    /// The fastest the battle in hand goes, once the game has said (`speedTopNow`; since 2026-12-27): with the
+    /// speed perk it is no half (x6.1), and the apps' steppers end at it. Absent while it is not known.
+    var gameSpeedTop: Double? = nil
     var autoRestart = false
     var cardPreset: String? = nil
     /// A card preset asked for during a battle: taken at the main menu before the next battle.
@@ -273,6 +276,8 @@ func remotePerks(of presets: [String: UpgradePreset]) -> [RemotePerks] {
 /// and to choose from, and what the run was asked to do. The capture thread writes, the main
 /// thread reads.
 struct RemoteFacts: Sendable, Equatable {
+    /// The fastest the battle in hand goes, where the game has said (`tellSpeedTop`).
+    var gameSpeedTop: Double? = nil
     var cardPreset: String? = nil
     /// The card preset waiting for the main menu (`driver.nextCards`).
     var cardPresetNext: String? = nil
@@ -410,6 +415,7 @@ extension CaptureModel {
         said.coinsPerHour = coinsPerHour.map { $0.rounded() }
         said.wavesPerHour = wavesPerHour.map { ($0 * 10).rounded() / 10 }
         said.gameSpeed = gameSpeed
+        said.gameSpeedTop = facts.gameSpeedTop
         said.autoRestart = facts.autoRestart
         said.cardPreset = facts.cardPreset
         said.cardPresetNext = facts.cardPresetNext

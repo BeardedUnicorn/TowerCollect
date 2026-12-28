@@ -825,6 +825,17 @@ func doneBefore(_ folder: String, now: Date = Date()) -> DoneBefore? {
     return done
 }
 
+/// The speed the run `folder` carries on had slowed the game from for Demon Mode's watch, where it had not set
+/// it back: its last `demonModeSpeed` went to x1. Nil where it had, or where no folder is carried on.
+func slowedForDemonBefore(_ folder: String, now: Date = Date()) -> Double? {
+    guard let before = folderCarriedOn(by: folder, now: now) else { return nil }
+    let root = ((folder as NSString).standardizingPath as NSString).deletingLastPathComponent
+    guard let last = jsonLines("\(root)/\(before)/events.jsonl", having: ["\"demonModeSpeed\""]).last(where: { $0["kind"] as? String == "demonModeSpeed" }),
+          let to = (last["to"] as? NSNumber)?.doubleValue, abs(to - demonWaitSpeed) < 0.001,
+          let from = (last["from"] as? NSNumber)?.doubleValue, from > demonWaitSpeed else { return nil }
+    return from
+}
+
 /// The folder a start of the tool after a crash carries on: the newest of the folders beside
 /// its own, when that one was last written to within seven minutes (`runRelaunchGapSeconds`).
 /// `./capture` starts the tool again within seconds of a crash, and within five minutes of a

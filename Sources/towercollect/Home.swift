@@ -404,8 +404,11 @@ enum SpeedPerk {
     static let index = 12
     /// The fastest the game goes without the perk: its Game Speed lab at the last level.
     static let topWithout = 5.0
-    /// What the perk adds: x1.00, and a part of x1.00 more by the Standard Perks Bonus lab (x1.25
-    /// at its last level), which is less than the half the speed goes by until x1.50.
+    /// What the perk adds by halves: x1.00. The Standard Perks Bonus lab makes it a part more (x1.14 on
+    /// 2026-12-27, x1.25 at the lab's last level), which is less than a half, and which the control gives all
+    /// the same as one last click: x6.0, then x6.1. Until 2026-12-27 that was taken for out of reach, and the
+    /// tool raised the game to x6.0; asked for x6.5 from the Mac app that day, the game stood at x6.1.
+    /// `raiseGameSpeed` goes on from here to the top (`speedToItsTop`), the player's choice of that day.
     static let adds = 1.0
     /// The times a battle's speed is tried: a pop-up over the control costs one.
     static let triesAtMost = 3
@@ -470,6 +473,8 @@ func speedNow() -> Double { WavePass.speed(asked: options.gameSpeed, seen: drive
 /// The speed the battle's perk lets it be set to, when it is yet to be. Not while text recognition
 /// fails: the perk was read by it, and the speed's control is.
 func speedRaiseDue() -> Double? {
+    // (Asked at home each wave: where the perk has been taken since the top was found, the apps are told it is not known.)
+    tellSpeedTop()
     // Nor while the game is slowed for Demon Mode's watch (`settleDemonSpeed`).
     guard recogniser.failure == nil, driver.demon.slowedFrom == nil else { return nil }
     let asked = SpeedPerk.asked(chosen: chosenGameSpeed, current: options.gameSpeed, keptAsFound: options.keepSpeed && !speedChosenByPhone)
@@ -495,7 +500,47 @@ func speedToSet() -> Double {
 
 /// Keeps what setting the speed to `asked` said of the most the game offers.
 func noteSpeedOffered(_ outcome: SpeedOutcome?, asked: Double) {
-    if case .notOffered(let nearest)? = outcome, nearest > 0, nearest < asked { speedOffered = (nearest, driver.battles) }
+    if case .notOffered(let nearest)? = outcome, nearest > 0, nearest < asked {
+        speedOffered = (nearest, driver.battles)
+        noteSpeedTop(nearest)
+    }
+}
+
+/// The fastest the battle in hand was found to go, and whether it had the speed perk then: the perk makes it
+/// more, and so may the next battle. What the apps' steppers end at (`gameSpeedTop`, since 2026-12-27).
+nonisolated(unsafe) var speedTop: (speed: Double, battle: Int, withPerk: Bool)? = nil
+
+func noteSpeedTop(_ speed: Double) {
+    speedTop = (speed, driver.battles, driver.perks.has(SpeedPerk.index))
+    tellSpeedTop()
+}
+
+/// The top as it still holds, or nil: of this battle, with the perk as it was when it was found.
+func speedTopNow() -> Double? {
+    guard let top = speedTop, top.battle == driver.battles, top.withPerk == driver.perks.has(SpeedPerk.index) else { return nil }
+    return top.speed
+}
+
+/// Tells the apps the top, or that it is not known any more (a new battle, the perk taken since).
+func tellSpeedTop() {
+    let top = speedTopNow()
+    remoteFacts.withLock { if $0.gameSpeedTop != top { $0.gameSpeedTop = top } }
+}
+
+/// From a speed just reached, on to the control's top: "+" once more, on the control as a look just taken
+/// shows it, for as long as the figure rises (twice at the most: the perk's part over x1.00 is under a half).
+/// Gives the speed the game then stands at. A look that does not show `reached` taps nothing.
+func speedToItsTop(above reached: Double) -> Double {
+    var top = reached
+    for _ in 0..<2 where !stopRequested {
+        guard let seen = look(), let speed = speedShown(seen), abs(speed.value - top) < 0.001 else { break }
+        tap(seen.point(speed.word, right: 0.075), wait: 0.4, purpose: .speed)
+        guard let after = look(), let now = speedShown(after) else { break }
+        driver.speedSeen = now.value
+        guard now.value > top + 0.001 else { break }
+        top = now.value
+    }
+    return top
 }
 
 /// Whether the phone has asked for a speed in this run (`chooseSpeed`): under --keep-speed, it is
@@ -525,9 +570,26 @@ enum FoundSpeed {
 /// set-up's first look at the control (`setUpForStats`).
 nonisolated(unsafe) var speedFoundRead = false
 
+/// Whether the first speed found has been held against the run carried on (`keepFoundSpeed`).
+nonisolated(unsafe) var foundSpeedWeighed = false
+
 /// --keep-speed: the speed the game was found at becomes the run's.
+///
+/// Not the x1 the run before this one had slowed the game to for Demon Mode's watch, where this start carries
+/// that run on (a start by `./capture`, or by hand within minutes): the speed it was slowed from is the run's,
+/// and the watch sets it back when Demon Mode is no longer waited for (`settleDemonSpeed`). Kept as found, x1.0
+/// was the speed of the rest of the battle and of every battle after it (seen in the code on 2026-12-27; no run
+/// kept shows it).
 func keepFoundSpeed(_ found: Double) {
     speedFoundRead = true
+    let first = !foundSpeedWeighed
+    foundSpeedWeighed = true
+    if first, abs(found - demonWaitSpeed) < 0.001, !outDir.isEmpty, let from = slowedForDemonBefore(outDir) {
+        runAtSpeed(demonWaitSpeed)
+        if chosenGameSpeed == nil { chosenGameSpeed = min(from, SpeedPerk.topWithout) }
+        driver.demon.slowedFrom = from
+        return
+    }
     guard let kept = FoundSpeed.kept(found) else { return }
     runAtSpeed(kept.run)
     if let later = kept.laterBattles, chosenGameSpeed == nil { chosenGameSpeed = later }
@@ -552,7 +614,7 @@ func raiseGameSpeed(to speed: Double) {
     driver.perks.speedTries += 1
     let reached: Double
     switch setSpeedQuick(speed) {
-    case .reached: reached = speed
+    case .reached: reached = speedToItsTop(above: speed)
     case .notOffered(let nearest): reached = nearest
     case .unread:
         // What the clicks did is not known: back to the speed the run goes at.
@@ -570,6 +632,7 @@ func raiseGameSpeed(to speed: Double) {
     driver.perks.speedTries = SpeedPerk.triesAtMost
     if chosenGameSpeed == nil { chosenGameSpeed = from }
     runAtSpeed(reached)
+    noteSpeedTop(reached)
     home.wavesSinceSpeedChange = 0
     home.work = []
     recordEvent("gameSpeedRaised", ["from": from, "to": reached, "wave": driver.wave ?? 0, "why": "the battle has the Increase Max Game Speed perk"])
