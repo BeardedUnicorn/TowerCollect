@@ -324,6 +324,49 @@ test('a run opened from History is asked for by its id, on its own first view', 
   expect(asked[0][1]).toEqual({ scope: 'open', run: 'newest' });
 });
 
+test('History is as it was left when a run opened from it is come back from, by its tab or by Back', async () => {
+  const history = Array.from({ length: 12 }, (_, at) => run('r' + at, now - at * 90_000));
+  render(<App remote={remote({ ...idle, history })} initialTab="history" />);
+  const main = document.querySelector('main')!;
+  const heads = () => screen.getAllByRole('button', { name: /Tier 7/ });
+  const look = () => { fireEvent.click(heads().find((each) => each.getAttribute('aria-expanded') === 'true') ? screen.getByRole('button', { name: 'Open in graphs' }) : heads()[11]); };
+  fireEvent.click(screen.getByRole('button', { name: 'Show all 12 runs' }));
+  look();
+  main.scrollTop = 640;
+  fireEvent.scroll(main);
+  look();
+  // Another screen is opened at its top.
+  expect([screen.getByRole('heading', { level: 1 }).textContent, main.scrollTop]).toEqual(['Graphs', 0]);
+  tab('History');
+  expect([heads().length, heads()[11].getAttribute('aria-expanded'), main.scrollTop]).toEqual([12, 'true', 640]);
+  // The phone's Back goes in the page's history, once the tab's own way back is done with.
+  await new Promise((done) => setTimeout(done, 50));
+  look();
+  await act(async () => { window.history.back(); await new Promise((done) => setTimeout(done, 50)); });
+  expect([screen.getByRole('heading', { level: 1 }).textContent, main.scrollTop]).toEqual(['History', 640]);
+});
+
+test('the graphs\' run is picked by name, and a battle is stepped to only where there is one', () => {
+  const two = { ...run('two', now - 90_000), battles: [battle, { ...battle, id: 2, lastWave: 800 }] };
+  const history = [run('newest', now - 1000), two];
+  const at = (scope: string) => <App remote={remote({ ...idle, history, viewer: { hello, status: { ...dashStatus, scope } as DashStatus } })} initialTab="graphs" />;
+  const page = render(at(''));
+  const can = (name: RegExp) => !(screen.getByRole('button', { name }) as HTMLButtonElement).disabled;
+  fireEvent.click(screen.getByRole('button', { name: /^Showing: Newest run/ }));
+  expect([can(/Earlier battle/), can(/Later battle/)]).toEqual([false, false]);
+  asked = [];
+  fireEvent.click(screen.getByRole('button', { name: /wave 800/ }));
+  expect(asked.at(-1)?.[1]).toEqual({ scope: 'open', run: 'two' });
+  // Its last battle is shown first: there is one before it, and none after.
+  page.rerender(at('two'));
+  expect([can(/Earlier battle/), can(/Later battle/)]).toEqual([true, false]);
+  page.rerender(at('two#1'));
+  expect([can(/Earlier battle/), can(/Later battle/)]).toEqual([false, true]);
+  // The run the tool stands on is gone back to as that, and not opened as another.
+  fireEvent.click(screen.getByRole('button', { name: /wave 95/ }));
+  expect(asked.at(-1)?.[1]).toEqual({ scope: 'home' });
+});
+
 test('a battle picked is opened on its first view, the row said with it', () => {
   const frame = { type: 'view', show: { view: 14 }, blocks: [{ k: 'table', table: { cols: [{ title: 'battle', w: 6, right: false }], rows: [{ cells: [{ t: '2' }] }, { cells: [{ t: '1' }] }], keep: 'head' } }] };
   render(<App remote={remote({ ...running, viewer: { hello, status: dashStatus, view: frame as never } })} initialTab="graphs" />);

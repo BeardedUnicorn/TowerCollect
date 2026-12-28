@@ -182,6 +182,7 @@ shown to be one's own, by the link in an email, before it is let in.
   battle that goes past midnight has each day's part, where before all of it was the day's it ended in.
   The list is kept to a stretch of days, a kind, a tier or the cards played with, and put in order by coins, coins an hour, cells, wave or
   length (since 2026-12-21; `runFilter.ts`): in a row over the Mac's list, and behind Filter and sort on the phone. The choice is kept on the device.
+  On the phone the run opened, and how far down the list one was, are kept while the app runs (since 2026-12-28).
   A battle's card says what killed the tower, or that it was ended by hand (since 2026-12-21; `remote/app/src/ends.ts`): the end box then names no
   enemy. Each of the export's thirty runs of that day agrees, where it was recorded.
 - **Start's Tournament card** says what is at stake (since 2026-12-21; `remote/protocol/stakes.ts`): who goes up from the league and who goes
@@ -189,7 +190,8 @@ shown to be one's own, by the link in an email, before it is let in.
   TheTowerSDK's. The rank of a tournament still open can change, and is said "so far".
 - **Graphs**: the views of the dashboard (the same frames, drawn with Recharts), of the run in
   hand or any past run and battle: what it earned first, and what is kept of each wave last, in one
-  group (`graphGroups.ts`). With no capture running the agent starts
+  group (`graphGroups.ts`). The run is picked from a list, and its battles stepped through (since 2026-12-28). Opened on a run from
+  History, the phone's Back goes back there; opened by its tab, Back leaves the app. With no capture running the agent starts
   `towercollect --browse --remote` to serve them; it taps nothing.
 
 **A start waits for the build** (since 2026-12-17). The agent builds the tool before it starts `./capture`, and the start is
@@ -310,7 +312,7 @@ rules' change takes effect when they are deployed (`firebase deploy --only datab
 `remote/firebase`).
 
 **The Mac app.** The macOS build of `remote/app`: one window with the dashboard `./capture` draws,
-in full. The run shown and a list of the others; the header; THIS WAVE and TOTAL ENEMIES with the run's controls
+in full. The run shown and a list of the others; the header (of a finished run or an earlier battle with what it earned, by the history; since 2026-12-28); THIS WAVE and TOTAL ENEMIES with the run's controls
 (game speed, auto-restart, pause and resume, End battle and Stop tool, which ask first; under Upgrades, since 2026-12-25, why that
 upgrade preset is the one in use, and a Perks row with the perks it bans and ranks and how the tool's setting of them went, as the
 phone's Live has them under More controls: `upgradePresetWhy` and `perksSet` in the status, `upgradePresetPerks` in the catalog); the Overview, every view

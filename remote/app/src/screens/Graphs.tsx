@@ -11,7 +11,8 @@ import { arranged } from '../graphGroups';
 import { stepWords } from '../labels';
 import { useRemote, type Step } from '../remote';
 import { situation, unreachable } from '../standing';
-import { Chevron, EmptyState, Sheet } from '../ui';
+import { Chevron, EmptyState, Pill, Sheet } from '../ui';
+import { runFacts } from '../mac/runs';
 
 /// Which battle is shown, in words: the tool says it as "run#battle", either part left out for
 /// the run and the battle in hand (with no capture, the newest run there is).
@@ -64,6 +65,14 @@ export function Graphs({ show, setShow, stepOnce }: {
   const choose = (view: DashViewName, capture = 0) => setShow({ ...current, view: view.id, capture, detail: -1, pick: 0, seq: current.seq + 1 });
   const change = (part: Partial<DashShow>) => setShow({ ...current, ...part, seq: current.seq + 1 });
   const step = (scopeName: Step['scope']) => actions.requestView(current, { scope: scopeName });
+  // The run and the battle shown, of the runs known, and whether there is one to either side: with no battle named it
+  // is the run's last, or the one that goes on (`ShownScope`, RunLibrary.swift).
+  const [scopeRun, scopeBattle] = scope.split('#');
+  const home = attached ? data.history.find((run) => run.live) ?? null : data.history[0] ?? null;
+  const shownRun = scopeRun === '' ? home : data.history.find((run) => run.id === scopeRun) ?? null;
+  const battles = shownRun?.battles.length ?? null;
+  const battleAt = scopeBattle ? Number(scopeBattle) : battles;
+  const openRun = (run: RunSummary) => (run.id === home?.id ? step('home') : actions.requestView(current, { scope: 'open', run: run.id }));
   // A run or a battle opened from its row: its own first view is shown, not the list it was in.
   const openPicked = () => {
     stepOnce.current = { scope: 'open', at: current };
@@ -130,15 +139,21 @@ export function Graphs({ show, setShow, stepOnce }: {
       <Sheet open={scoping} onClose={() => setScoping(false)} label="which battle is shown">
         <div>
           <h3>{scopeLabel(scope, data.history, attached)}</h3>
-          <p className="note">The graphs can show an earlier battle or another run.</p>
+          <p className="note">Pick the run the graphs are of, and the battle of it.</p>
         </div>
+        {/* (The runs by name since 2026-12-28: they were stepped through one at a time, with nothing said of which was next.) */}
+        <ul className="choices scope-runs" aria-label="runs">
+          {data.history.map((run) => (
+            <li key={run.id}>
+              <button type="button" className={run.id === shownRun?.id ? 'chosen' : ''} aria-pressed={run.id === shownRun?.id} disabled={!online} onClick={() => openRun(run)}>
+                <i /><span>{when(run.started)}<small>{runFacts(run) || 'No battle read'}</small></span>{run.live && <Pill tone="good" dot>Live</Pill>}
+              </button>
+            </li>
+          ))}
+        </ul>
         <div className="pair">
-          <button type="button" className="button" onClick={() => step('battleBefore')}>‹ Earlier battle</button>
-          <button type="button" className="button" onClick={() => step('battleAfter')}>Later battle ›</button>
-        </div>
-        <div className="pair">
-          <button type="button" className="button" onClick={() => step('runBefore')}>‹ Earlier run</button>
-          <button type="button" className="button" onClick={() => step('runAfter')}>Later run ›</button>
+          <button type="button" className="button" disabled={!online || (battleAt != null && battleAt <= 1)} onClick={() => step('battleBefore')}>‹ Earlier battle</button>
+          <button type="button" className="button" disabled={!online || !scopeBattle} onClick={() => step('battleAfter')}>Later battle ›</button>
         </div>
         <div className="sheet-buttons">
           <button type="button" className="button" disabled={scope === ''} onClick={() => { step('home'); setScoping(false); }}>{attached ? 'Back to live' : 'Back to newest'}</button>

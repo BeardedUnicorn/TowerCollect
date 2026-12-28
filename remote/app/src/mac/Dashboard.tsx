@@ -167,6 +167,9 @@ function StatusBar({ data, viewer, history, onSeeLog, now, stale }: {
     ? [...(best?.wave ? [{ name: 'Best wave', value: count(best.wave.wave) }] : []), ...(best?.rank ? [{ name: 'Best rank', value: count(best.rank.rank), hint: best.rank.league ? `In ${best.rank.league}` : undefined }] : [])]
     : usual && usual.bestWave > 0 ? [{ name: 'Best wave', value: count(usual.bestWave), hint: `The furthest on ${kindWords(kind, run?.tier ?? null, 'plain')}` }] : [];
   const figures = [...toBeat, ...named];
+  // A battle that is not the capture's own (a finished run, an earlier battle) has its earnings from the history, as
+  // the game's Battle Report had them (since 2026-12-28: the bar had none, of the very run that was opened to be looked at).
+  const past = !run && !starting ? battleShown(status, history)?.battle ?? null : null;
   return (
     <div className={'mac-statusbar ' + tone + (away ? ' away' : '')}>
       {away && (
@@ -183,8 +186,16 @@ function StatusBar({ data, viewer, history, onSeeLog, now, stale }: {
         <b className="title">{thousands(status.title)}</b>
         <span className="word" aria-live="polite" style={{ color: colour(wordTone) }}><i className="dot" style={{ background: colour(wordTone) }} />{stale ? `last heard ${data.agent ? whenOf(data.agent.updatedAt, now) : 'a while ago'}` : starting ? 'a capture is starting' : [wordOf(status.word).replace(/ · the capture goes on: .*$/, ''), ...said].join(' · ')}</span>
       </div>
-      {(run || figures.length > 0) && (
-        <div className={'mac-earned' + (run ? '' : ' bare')}>
+      {(run || past || figures.length > 0) && (
+        <div className={'mac-earned' + (run || past ? '' : ' bare')}>
+          {past && (
+            <dl className="mac-kpis" aria-label="what the battle earned">
+              <div className="coins"><dt>Coins</dt><dd>{past.coins ?? '–'}</dd></div>
+              <div className="coins"><dt>Coins / hour</dt><dd>{past.coinsPerHourGame ?? '–'}</dd></div>
+              <div className="cells"><dt>Cells</dt><dd>{past.cellsValue != null ? figure(past.cellsValue) : past.cells ?? '–'}</dd></div>
+              <div className="gems"><dt>Gems</dt><dd>{gained(past.gems)}</dd></div>
+            </dl>
+          )}
           {run && (
             <dl className="mac-kpis" aria-label="what the run has earned">
               <div className="coins"><dt>{run.coinsEarnedText ? 'Coins earned' : 'Coins'}</dt><dd>{run.coinsEarnedText ?? run.coinsText ?? '–'}</dd></div>
@@ -805,14 +816,18 @@ export function Dashboard({ data, viewer, onStart, onHistory, onSetup, onRetry, 
 
   const away = status.scope !== '';
   const shownBattle = battleShown(status, history);
+  // The first battle has none before it, and the run's last (no battle named in the scope) none after: the tool takes
+  // neither step (`ShownScope`, RunLibrary.swift).
+  const scopeBattle = /#(\d+)$/.exec(status.scope)?.[1];
+  const battleAt = Number(scopeBattle ?? /\bbattle (\d+)/.exec(status.footer?.head ?? '')?.[1] ?? shownBattle?.run.battles.length ?? NaN);
   return (
     <div className={'mac-dashboard' + (stale ? ' stale' : '')}>
       <div className="mac-which">
         <RunPicker runs={runs} history={history} viewer={viewer} onHistory={onHistory} now={now} />
         <span className="mac-stepper" role="group" aria-label="another battle">
-          <button type="button" onClick={() => viewer.step('battleBefore')} aria-label="the battle before" title="The battle before  ["><Chevron back /></button>
+          <button type="button" disabled={battleAt <= 1} onClick={() => viewer.step('battleBefore')} aria-label="the battle before" title="The battle before  ["><Chevron back /></button>
           <span>{battleWords(status, shownBattle?.run.battles.length)}</span>
-          <button type="button" onClick={() => viewer.step('battleAfter')} aria-label="the battle after" title="The battle after  ]"><Chevron /></button>
+          <button type="button" disabled={!scopeBattle} onClick={() => viewer.step('battleAfter')} aria-label="the battle after" title="The battle after  ]"><Chevron /></button>
         </span>
         <span className="grow" />
         {!away && <NextUp queue={plansOf(remote.agent).queue} status={remote.status} on={!stale && situation(remote).phase !== 'none'} onOpen={() => onStart?.()} />}

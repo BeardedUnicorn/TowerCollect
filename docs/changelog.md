@@ -16,6 +16,11 @@ written) stays in `files.md`, beside the file.
 - **[remote.md](remote.md), "The queue".** Until 2026-12-28 a capture that had ended with battles queued left "Start a run" alone on Live and
   on the Mac's dashboard, and the queue's own button far down Start. The ✕ of a battle in the queue took it out at the press, beside
   the arrow that moves it, and the toast did not say which.
+- **[remote.md](remote.md), "What the app does"** (History, Graphs)**.** Until 2026-12-28 a run opened in Graphs from the phone's History was come
+  back from to a list folded and at its top, and Back left the app. The run of the graphs was stepped to, one earlier or later at a time,
+  with nothing said of which was next.
+- **[remote.md](remote.md), "The Mac app"** (the header)**.** Until 2026-12-28 the dashboard's header left out coins, coins an hour, cells and gems of
+  any battle that was not the capture's own, and the arrows to another battle looked as if there was one at either end.
 - **[remote.md](remote.md), "Start"** (the queue)**.** Until 2026-12-28 the queue's first battle was handed to the tool in the place of
   a battle asked for from Start that still waited there, unless the agent itself had passed that start on with the queue already
   filled. A capture started for "Tier 7 next" that found a battle in hand, with Tier 15 and Tier 7 queued after, played the battle in

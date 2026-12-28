@@ -295,7 +295,10 @@ button.setting { width: 100%; text-align: left; }
 .tier-pick > div:first-child { display: flex; align-items: center; gap: 22px; }
 .tiers-played { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--s-2); }
 .tiers-played .chip { min-width: 40px; text-align: center; padding: 0 10px; font-variant-numeric: tabular-nums; }
-.listed.choices button { text-align: left; }
+.listed.choices button, .scope-runs button { text-align: left; }
+.scope-runs { max-height: 38vh; overflow-y: auto; margin: 0; padding: 0; list-style: none; }
+.scope-runs button > .pill { flex: none; }
+.scope-runs button > span small { display: block; margin-top: 1px; font: 400 var(--fs-1)/1.35 var(--ui); color: var(--text-2); overflow: hidden; text-overflow: ellipsis; }
 .listed.choices button > span { display: flex; flex-direction: column; gap: 1px; white-space: normal; line-height: 1.3; }
 .listed small { font: 400 var(--fs-1)/1.35 var(--ui); color: var(--text-2); }
 /* The setups saved, a chip each, and what the one picked is */

@@ -37,16 +37,6 @@ export function tabTime(name: string, now = Date.now()): number | null {
   return at > now + 86_400_000 ? new Date(year - 1, month - 1, day, hour, minute).getTime() : at;
 }
 
-/// What a run has come to, in a line: its tier, its best wave and its coins.
-export function runFacts(run: RunSummary): string {
-  const tier = tierOf(run), coins = coinsOf(run), best = bestWaveOf(run);
-  return [
-    kindWords(kindOf(run), tier) || null,
-    best > 0 ? `${run.battles.length > 1 ? 'best wave' : 'wave'} ${count(best)}` : null,
-    coins != null ? `${figure(coins)} coins` : null,
-  ].filter(Boolean).join(' · ');
-}
-
 export function RunPicker({ runs, history, viewer, onHistory, now = Date.now() }: {
   runs: DashRunTab[]; history: RunSummary[]; viewer: MacViewer;
   /// The list ends with a way to the history, where there is one to open.

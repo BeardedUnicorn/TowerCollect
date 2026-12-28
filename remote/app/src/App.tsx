@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { buildSaid, type DashShow, type RemoteEvent, type RunSummary } from '@towercollect/protocol';
 import { AlertSettings } from './AlertSettings';
 import { AwayCard } from './AwayCard';
@@ -8,10 +8,10 @@ import { plansOf } from './plans';
 import { RemoteContext, useRemote, type Remote, type Step } from './remote';
 import { situation, standing } from './standing';
 import { signInTrouble } from './signInWords';
-import { GoogleLogo, Mark, Notice, Sheet } from './ui';
+import { GoogleLogo, Mark, Notice, Sheet, useDismiss } from './ui';
 import { Toasts } from './Toasts';
 import { Graphs } from './screens/Graphs';
-import { History } from './screens/History';
+import { History, type HistoryPlace } from './screens/History';
 import { Live } from './screens/Live';
 import { Start, useRestartKept } from './screens/Start';
 
@@ -154,6 +154,15 @@ export function App({ remote, initialTab = 'live', awayFor }: { remote: Remote; 
   const [tab, setTab] = useState<Tab>(initialTab);
   const [show, setShow] = useState<DashShow | null>(null);
   const stepOnce = useRef<Step | null>(null);
+  // Where one was in History, and how far down: a run is opened in Graphs and come back from. The other screens
+  // are opened at their top.
+  const [place, setPlace] = useState<HistoryPlace>({ open: null, all: false });
+  const main = useRef<HTMLElement>(null), down = useRef(0);
+  useLayoutEffect(() => { if (main.current) main.current.scrollTop = tab === 'history' ? down.current : 0; }, [tab]);
+  // Graphs opened on a run from History: the phone's Back goes back there. Opened by its tab, Back leaves the app.
+  const [fromHistory, setFromHistory] = useState(false);
+  useEffect(() => { if (tab !== 'graphs') setFromHistory(false); }, [tab]);
+  useDismiss(fromHistory && tab === 'graphs', () => setTab('history'));
   const [speedWidget, setSpeedWidget] = useState(false);
   useRestartKept(situation(remote.data).status, plansOf(remote.data.agent).queue.entries.length > 0);
   const away = useAway(remote.data.history, remote.data.events ?? noEvents, awayFor);
@@ -183,6 +192,7 @@ export function App({ remote, initialTab = 'live', awayFor }: { remote: Remote; 
   const openRun = (run: RunSummary) => {
     stepOnce.current = { scope: 'open', run: run.id };
     setShow(null);
+    setFromHistory(true);
     setTab('graphs');
   };
 
@@ -191,11 +201,11 @@ export function App({ remote, initialTab = 'live', awayFor }: { remote: Remote; 
       <div className="app">
         <Gate>
           <Header title={tabs.find((each) => each.id === tab)!.label} live={tab === 'live'} onStatus={() => setTab('live')} onSpeedWidget={() => setSpeedWidget(true)} />
-          <main>
+          <main ref={main} onScroll={(event) => { if (tab === 'history') down.current = event.currentTarget.scrollTop; }}>
             {tab === 'live' && away.report && <AwayCard report={away.report} onDismiss={away.dismiss} onHistory={() => setTab('history')} />}
             {tab === 'live' && <Live go={setTab} />}
             {tab === 'start' && <Start onStarted={() => setTab('live')} />}
-            {tab === 'history' && <History onOpen={openRun} />}
+            {tab === 'history' && <History onOpen={openRun} place={place} onPlace={setPlace} />}
             {tab === 'graphs' && <Graphs show={show} setShow={setShow} stepOnce={stepOnce} />}
           </main>
           <Toasts />

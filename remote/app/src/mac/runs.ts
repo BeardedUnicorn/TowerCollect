@@ -4,6 +4,7 @@
 
 import type { BattleSummary, RemoteStatus, RunSummary, TournamentStanding } from '@towercollect/protocol';
 import { gameLength } from '@towercollect/protocol/days';
+import { count, figure } from '../blocks/format';
 import { endedByHand, killed } from '../ends';
 
 const hourMs = 3_600_000;
@@ -350,4 +351,14 @@ export function tournamentBest(history: RunSummary[], standing?: TournamentStand
     entered: entries.length,
     lastAt: recorded.length === 0 ? null : recorded.reduce((latest, battle) => Math.max(latest, battle.began), 0),
   };
+}
+
+/// What a run has come to, in a line: its tier, its best wave and its coins.
+export function runFacts(run: RunSummary): string {
+  const tier = tierOf(run), coins = coinsOf(run), best = bestWaveOf(run);
+  return [
+    kindWords(kindOf(run), tier) || null,
+    best > 0 ? `${run.battles.length > 1 ? 'best wave' : 'wave'} ${count(best)}` : null,
+    coins != null ? `${figure(coins)} coins` : null,
+  ].filter(Boolean).join(' · ');
 }

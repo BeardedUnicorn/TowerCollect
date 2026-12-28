@@ -4,7 +4,7 @@
 import { act, cleanup, fireEvent, render, within } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { DashShow } from '@towercollect/protocol';
+import type { DashShow, DashStatus } from '@towercollect/protocol';
 import text from '../../../protocol/fixtures/play320.ndjson?raw';
 import { readFixture } from '../fixtureFrames';
 import { emptyData, RemoteContext, type Remote } from '../remote';
@@ -227,6 +227,24 @@ describe('the Mac app\'s dashboard', () => {
     expect(view.container.querySelector('.mac-kpis')).toBeNull();
     fireEvent.click(within(view.container).getByRole('button', { name: /Back to the capture/ }));
     expect(viewer.step).toHaveBeenCalledWith('home');
+  });
+
+  it('says what a finished battle earned, by the history, and steps only to a battle there is', () => {
+    const given = remote();
+    const one = { id: 1, tier: 8, firstWave: 1, lastWave: 2643, rows: 9, skipped: 0, began: 0, lastAt: 1, gems: 12, upgradeLevels: 0, upgradeCost: 0, coins: '7.10B', cells: '3.20K', coinsPerHourGame: '3.98M' };
+    given.data = { ...given.data, history: [{ id: '2026-12-08T23-00-15', folders: [], started: 0, lastAt: 1, restarts: 0, live: false, battles: [one, { ...one, id: 2, coins: '1.00B' }] }] };
+    const at = (scope: string, battle: string) => {
+      const looked = data();
+      looked.frames = { ...looked.frames, status: { ...frames.status, scope, runs: [{ name: '12-08 23:00', shown: true, live: false }], footer: { ...frames.status.footer, head: battle } } as DashStatus };
+      return <RemoteContext.Provider value={given}><Dashboard data={looked} viewer={{ show: () => {}, step: vi.fn(), openRun: () => {} }} /></RemoteContext.Provider>;
+    };
+    const view = render(at('2026-12-08T23-00-15#1', ' battle 1 of 2 · 2643 waves · '));
+    const steps = () => ['the battle before', 'the battle after'].map((name) => (within(view.container).getByRole('button', { name }) as HTMLButtonElement).disabled);
+    expect(view.container.querySelector('.mac-kpis')?.textContent).toBe('Coins7.10BCoins / hour3.98MCells3.20KGems+12');
+    expect(steps()).toEqual([true, false]);
+    view.rerender(at('2026-12-08T23-00-15', ' battle 2 of 2 · 2643 waves · '));
+    expect(view.container.querySelector('.mac-kpis')?.textContent).toContain('1.00B');
+    expect(steps()).toEqual([false, true]);
   });
 
   it('does not call a capture that is starting by the last one\'s word', () => {

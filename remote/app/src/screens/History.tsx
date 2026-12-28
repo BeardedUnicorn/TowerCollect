@@ -79,10 +79,14 @@ export function earned(run: RunSummary): string | null {
 /// How many runs are listed until all are asked for.
 const listed = 10;
 
-export function History({ onOpen }: { onOpen: (run: RunSummary) => void }) {
+/// Where one is in the list: the run that is open, and whether all are listed. The app keeps it while it runs, so that
+/// a run looked at in Graphs is still open on coming back (since 2026-12-28).
+export interface HistoryPlace { open: string | null; all: boolean }
+
+export function History({ onOpen, place, onPlace }: { onOpen: (run: RunSummary) => void; place: HistoryPlace; onPlace: (place: HistoryPlace) => void }) {
   const { data } = useRemote();
-  const [open, setOpen] = useState<string | null>(null);
-  const [all, setAll] = useState(false);
+  const { open, all } = place;
+  const setOpen = (run: string | null) => onPlace({ ...place, open: run });
   const [keptFilter, setFilter] = useKept<RunFilter>('phone.history.filter', everyRun, isRunFilter);
   const filter = filterAsOffered(keptFilter, data.history);
   const [choosing, setChoosing] = useState(false);
@@ -142,7 +146,7 @@ export function History({ onOpen }: { onOpen: (run: RunSummary) => void }) {
           );
         })}
       </ul>
-      {runs.length < kept.length && <button type="button" className="button" onClick={() => setAll(true)}>Show all {kept.length} runs</button>}
+      {runs.length < kept.length && <button type="button" className="button" onClick={() => onPlace({ ...place, all: true })}>Show all {kept.length} runs</button>}
     </div>
   );
 }

@@ -3,7 +3,8 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { DashRunTab, RunSummary } from '@towercollect/protocol';
-import { RunPicker, runFacts, runName, runOfTab, tabTime } from './RunPicker';
+import { RunPicker, runName, runOfTab, tabTime } from './RunPicker';
+import { runFacts } from './runs';
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 

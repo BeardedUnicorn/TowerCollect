@@ -1,10 +1,10 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { act } from 'react';
+import { act, useState } from 'react';
 import { afterEach, expect, test, vi } from 'vitest';
 import type { AgentState, RemoteStatus, WidgetSummary } from '@towercollect/protocol';
 import { standing } from '../App';
 import { RemoteContext, emptyData, type Remote, type RemoteData } from '../remote';
-import { History, TotalsCard } from './History';
+import { History, TotalsCard, type HistoryPlace } from './History';
 import { Live } from './Live';
 import { RunDoes } from './RunDoes';
 import { Start } from './Start';
@@ -17,6 +17,12 @@ const unfold = (name: RegExp) => fireEvent.click(screen.getByRole('button', { na
 /// One of the choices of cards, by its name.
 const card = (name: string) => [...document.querySelectorAll('.choices.cards button')].find((each) => each.querySelector('span')?.textContent === name) as HTMLButtonElement;
 const workshop = (name: string) => [...document.querySelectorAll('.choices.workshop button')].find((each) => each.querySelector('span')?.textContent === name) as HTMLButtonElement;
+
+/// History with its place kept, as the app keeps it.
+function HistoryAlone() {
+  const [place, setPlace] = useState<HistoryPlace>({ open: null, all: false });
+  return <History onOpen={() => {}} place={place} onPlace={setPlace} />;
+}
 
 const now = 1_800_000_000_000;
 const agent: AgentState = { online: true, lastSeen: now, host: 'mac', version: 1, capture: 'running' };
@@ -95,10 +101,10 @@ test('the totals card shows today, yesterday and the week', () => {
 });
 
 test('history waits to be heard before it says there are no runs', () => {
-  const { rerender, container } = render(<RemoteContext.Provider value={remote({})}><History onOpen={() => {}} /></RemoteContext.Provider>);
+  const { rerender, container } = render(<RemoteContext.Provider value={remote({})}><HistoryAlone /></RemoteContext.Provider>);
   expect(screen.queryByText(/No runs yet/)).toBeNull();
   expect(container.querySelectorAll('.skeleton').length).toBe(2);
-  rerender(<RemoteContext.Provider value={remote({ historyLoaded: true })}><History onOpen={() => {}} /></RemoteContext.Provider>);
+  rerender(<RemoteContext.Provider value={remote({ historyLoaded: true })}><HistoryAlone /></RemoteContext.Provider>);
   expect(screen.getByText(/No runs yet/)).toBeTruthy();
 });
 
@@ -337,7 +343,7 @@ test('a tournament asked for while none is open is asked about first', () => {
 
 test('History says a tournament battle\'s league and rank', () => {
   const battle = { id: 1, tier: 5, firstWave: 1, lastWave: 771, rows: 700, skipped: 0, began: now - 3_600_000, lastAt: now, endedAt: 771, endedBy: 'Boss', gems: 0, upgradeLevels: 0, upgradeCost: 0, tournament: true, league: 'Gold', rank: 7 };
-  render(<RemoteContext.Provider value={remote({ agent, history: [{ id: 'r', folders: ['r'], started: now - 3_600_000, lastAt: now, restarts: 0, live: false, battles: [battle] }], historyLoaded: true })}><History onOpen={() => {}} /></RemoteContext.Provider>);
+  render(<RemoteContext.Provider value={remote({ agent, history: [{ id: 'r', folders: ['r'], started: now - 3_600_000, lastAt: now, restarts: 0, live: false, battles: [battle] }], historyLoaded: true })}><HistoryAlone /></RemoteContext.Provider>);
   expect(screen.getByText(/Gold League · wave 771/)).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: /Gold League/ }));
   expect(screen.getByText(/Ended at wave 771 by Boss · Gold League, rank 7/)).toBeTruthy();
@@ -501,7 +507,7 @@ test('Start says under the tab chosen what a Dissonant run is worth', () => {
 
 test('the phone keeps History to some runs from a sheet, says how many, and lets go in one press', () => {
   const now = Date.now(), made = (id: string, tier: number, coinsValue: number) => ({ id, folders: [id], started: now - 3_600_000, lastAt: now, restarts: 0, live: false, battles: [{ id: 1, tier, firstWave: 1, lastWave: 900, rows: 1, skipped: 0, began: now - 3_600_000, lastAt: now, coins: `${coinsValue}`, coinsValue, gems: 0, upgradeLevels: 0, upgradeCost: 0 }] });
-  const { container } = render(<RemoteContext.Provider value={remote({ agent, history: [made('a', 7, 10), made('b', 9, 30), made('c', 7, 20)], historyLoaded: true })}><History onOpen={() => {}} /></RemoteContext.Provider>);
+  const { container } = render(<RemoteContext.Provider value={remote({ agent, history: [made('a', 7, 10), made('b', 9, 30), made('c', 7, 20)], historyLoaded: true })}><HistoryAlone /></RemoteContext.Provider>);
   const rows = () => [...container.querySelectorAll('.run-head strong')].map((each) => each.textContent);
   fireEvent.click(screen.getByRole('button', { name: 'Filter and sort' }));
   fireEvent.change(screen.getByLabelText('Tier', { selector: 'select' }), { target: { value: '7' } });
