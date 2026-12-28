@@ -158,15 +158,19 @@ export class MacConnection {
   private async connect() {
     if (this.closed) return;
     let place: MacLinkPlace | null = null;
+    // Why the app could not start it, where it said: "node was not found", "the agent is not in …". (Dropped until
+    // 2026-12-27: whatever was wrong, the window said only that the agent is not running.)
+    let why: string | null = null;
     this.finding = true;
     try {
       place = await this.find();
-    } catch {
+    } catch (problem) {
       place = null;
+      why = typeof problem === 'string' ? problem : problem instanceof Error ? problem.message : null;
     }
     this.finding = false;
     if (this.closed) return;
-    if (!place) return this.again('the agent on this Mac is not running');
+    if (!place) return this.again(why ? `the agent on this Mac is not running: ${why}` : 'the agent on this Mac is not running');
     if (place.v !== macLinkVersion) return this.again(`the agent speaks version ${place.v} of the Mac link, and this app ${macLinkVersion}: build both from one checkout`);
     const socket = new WebSocket(`ws://127.0.0.1:${place.port}`);
     this.socket = socket;

@@ -373,6 +373,13 @@ test('a goal is typed as the game writes coins, and a phone is told its days and
   fireEvent.change(coins, { target: { value: '1.5t' } });
   fireEvent.click(screen.getByRole('button', { name: 'Save' }));
   expect(send).toHaveBeenCalledWith('setGoal', { goal: { name: 'Gold Bot', coins: 1.5e12 } });
+  // Renamed with its figure left as the field wrote it, a goal keeps its coins to the last one.
+  const exact = goalStanding({ name: 'Gold Bot', coins: 86_812_345_678, setAt: now }, { exportedAt: now, balances: { coins: 1e9, cells: 0 }, coinsPerDayBand: [10e9, 50e9] });
+  rerender(<GoalCard goal={exact} actions={{ send } as never} online />);
+  fireEvent.click(screen.getByRole('button', { name: 'Change' }));
+  fireEvent.change(screen.getByLabelText('What for'), { target: { value: 'Golden Bot' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  expect(send).toHaveBeenLastCalledWith('setGoal', { goal: { name: 'Golden Bot', coins: 86_812_345_678 } });
   rerender(<GoalCard goal={goalForPhones(standing)} actions={{ send } as never} online />);
   expect(screen.queryByRole('progressbar')).toBeNull();
   expect(container.textContent).not.toContain('200');

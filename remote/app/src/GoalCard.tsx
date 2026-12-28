@@ -26,7 +26,10 @@ export function GoalCard({ goal, actions, online, title }: { goal: GoalStanding 
   const edit = () => { setName(goal?.name ?? ''); setCoins(goal?.coins ? figure(goal.coins) : ''); setOpen(true); };
   const save = () => {
     if (!asked) return;
-    actions.send('setGoal', { goal: { name: name.trim().slice(0, longestName) || `${figure(asked)} coins`, coins: asked } });
+    // A goal whose figure was left as the field was filled in keeps the coins it has: the field writes them to two
+    // decimals, and a goal renamed was saved as that (86,812,345,678 as 86.81B, reached 2.3M early; until 2026-12-27).
+    const kept = goal?.coins && coins === figure(goal.coins) ? goal.coins : asked;
+    actions.send('setGoal', { goal: { name: name.trim().slice(0, longestName) || `${figure(asked)} coins`, coins: kept } });
     setOpen(false);
   };
   return (
