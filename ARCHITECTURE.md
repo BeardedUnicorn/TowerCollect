@@ -131,7 +131,7 @@ What stands between a misread screen and a tap that costs something:
 |---|---|---|
 | Any tap | A screen is named from its words before it is acted on; the battle screen needs two signs of itself; an unknown screen is not tapped. | `Screen.swift` `classify`, `battleWitnesses` |
 | A tournament ticket (gems) | Only from a box the tool opened, at a price read the same twice, within the gems allowed (200 at most) and held. | `Tournament.swift` `ticketVerdict`, `enterTournament` |
-| Surrender | Only under the exit box's own title (EXIT BATTLE's Surrender; END ROUND's Yes, with its question read too); a box not known is not answered; never a tournament's battle, nor a battle the command was not sent in. | `GameMenu.swift`; `RemoteCommands.swift` |
+| Surrender | Only under the exit box's own title (EXIT BATTLE's Surrender; END ROUND's Yes, with its question read too); a box not known is not answered; never a tournament's battle, nor a battle the command was not sent in. At an end wave: only a Dissonant run's, only where the tile and the modal's title both say the wave or a later one, and on three waves at most. | `GameMenu.swift`; `RemoteCommands.swift`; `EndWave.swift` |
 | In-run upgrades (the battle's cash) | The game paused, each price read before and after, a floor of cash kept, no card with an unread price; at x10 and x100 only on a card seen at that multiplier and at the price of that many levels. | `UpgradePanel.swift` `buyLevels`, `buyBySteps` |
 | Nuke's button | Only its yellow frame found in the same picture, once Second Wind has fired and Demon Mode is spent and over; twice a battle at the most, a picture kept before and after. | `NukeWatch.swift` `nukeFrame` |
 | Missile Barrage's button | Only its pale green frame found in the same picture, with a boss alive whose one hit would end the tower, the Defense % read and an earlier boss outlasted; twice a battle at the most, a picture kept before and after. Off unless `--barrage-on-boss`. | `MissileBarrage.swift` `barrageFrame` |
@@ -219,6 +219,7 @@ stalled a live capture's text recognition: while one runs, build at background p
 | `StatsReader.swift` | The STATS tab. |
 | `Utility.swift` | The Utility section, read every wave: its reader and checks, the driver's visit, and what the row says. |
 | `GameDriver.swift` | Driving the game: looking, clicking, the set-up and the probes. |
+| `EndWave.swift` | A Dissonant run ended at the wave it was asked for with: when it is due, the two readings that must agree, and which battle the wave belongs to. |
 | `CardLoadout.swift` | The cards of a Dissonant run: the Cards screen's list read, the run's card preset made up for the tab it goes without, and the preset gone back to after. Also the cards any other preset names, put in when asked (`--cards-set`). |
 | `NukeWatch.swift` | Nuke: its yellow button found on the battle screen, Demon Mode told over by the ring its button shows, and the tap once the tower is about to fall again. |
 | `MissileBarrage.swift` | Missile Barrage (a lab's ability, once a battle): its pale green button found on the battle screen, and tapped at the first boss whose hit would end the tower; `--barrage-on-boss`. |

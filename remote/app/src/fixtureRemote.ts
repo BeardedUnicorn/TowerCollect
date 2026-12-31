@@ -163,6 +163,7 @@ export function useFixtureRemote(scene = 'running'): Remote {
           autoRestart: type === 'setAutoRestart' ? !!args?.on : type === 'start' && args?.on !== undefined ? !!args.on : before.autoRestart,
           // How much is filmed, as the switch asked: every wave, or left to the tool (which films a new tier in full).
           ...(type === 'setCollection' ? { collectAsked: args?.name === 'full' ? 'full' as const : 'auto' as const, collect: args?.name === 'lean' ? 'lean' as const : 'full' as const } : {}),
+          endWave: type === 'setEndWave' ? (args?.endWave ?? null) : before.endWave,
           gameSpeed: type === 'setSpeed' ? (args?.speed ?? before.gameSpeed) : before.gameSpeed,
           gems: type === 'setCollect' && args?.what === 'gems' ? !!args.on : before.gems,
           demon: type === 'setCollect' && args?.what === 'demon' ? !!args.on : before.demon,

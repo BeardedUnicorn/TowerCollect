@@ -69,6 +69,8 @@ struct RemoteStatus: Codable, Sendable, Equatable {
     var startNext: Bool? = nil
     /// The tab the Dissonant run in hand goes without ("on" when not known), or nil for a usual battle.
     var dissonant: String? = nil
+    /// The wave that run is ended at (EndWave.swift; since 2026-12-30). Absent: it goes on until the tower falls.
+    var endWave: Int? = nil
     var upgradePreset: String? = nil
     /// Why that upgrade preset, or none ("the card preset in use is Farm"), in the tool's own words; and how
     /// the setting of a preset's perks last went (since 2026-12-25).
@@ -234,6 +236,9 @@ struct RemoteArgs: Codable, Sendable, Equatable {
     /// start: the upgrade preset the battle asked for is bought by and has its perks set from, or "auto" for the
     /// card preset's own (since 2026-12-27). Absent: as the run stands.
     var upgrades: String? = nil
+    /// start of a Dissonant run: the wave it is ended at. setEndWave: the same for the run in hand, or absent for none
+    /// (since 2026-12-30).
+    var endWave: Int? = nil
 }
 
 /// A line from the agent: the dashboard's "ready", "show" and "cmd", a command with its id and
@@ -316,6 +321,8 @@ struct RemoteFacts: Sendable, Equatable {
     var battle = 1
     /// The tab the Dissonant run in hand goes without ("on" when it is not known), or nil for a usual battle.
     var dissonant: String? = nil
+    /// The wave that run is ended at (`driver.endWave`).
+    var endWave: Int? = nil
     /// Gems taken, Demon Mode tapped, upgrades bought: as the run was started, and as the phone has switched them since.
     var gems = false
     var demon = false
@@ -326,7 +333,7 @@ let remoteFacts = Mutex(RemoteFacts())
 
 /// The events a phone is told of, by their kind in events.jsonl.
 let remoteEventKinds: Set<String> = ["battleStarted", "battleEnded", "tierPicked", "upgradePreset", "relaunched", "playerPause", "tournament", "tournamentRank", "cardPreset", "workshopPreset", "startCheck",
-                                     "batteryLow", "tournamentHeld", "slept", "presetNotSet", "tierNotAsAsked", "battleNotStarted", "waitingForBattle"]
+                                     "batteryLow", "tournamentHeld", "slept", "presetNotSet", "tierNotAsAsked", "battleNotStarted", "waitingForBattle", "endWaveNotDone"]
 
 /// The least sleep of the Mac a phone is told of, in seconds: with the lid closed, the farm stands.
 let sleepWorthTelling = 300.0
@@ -353,7 +360,9 @@ func remoteEvent(_ kind: String, _ fields: [String: Any], title: String?, at: Da
     case "battleEnded":
         let league = (fields["league"] as? String).flatMap { $0.isEmpty ? nil : $0 }
         said = (league.map { "The \($0) League battle ended" } ?? "The battle ended") + ((fields["wave"] as? Int).map { " at wave \($0)" } ?? "")
-        if let by = fields["killedBy"] as? String, !by.isEmpty { said += ", killed by \(by)" }
+        // (Ended for its end wave, nothing killed it. The box may say a wave more than the title did.)
+        if let set = fields["endWave"] as? Int { said += ": it was to end at wave \(set)" }
+        else if let by = fields["killedBy"] as? String, !by.isEmpty { said += ", killed by \(by)" }
         if let rank = fields["rank"] as? Int { said += ": rank \(rank)" }
     case "tournamentRank": said = (fields["rank"] as? Int).map { "The tournament rank is \($0)" } ?? "The tournament rank could not be read"
     case "tierPicked": said = "The main menu was set to Tier \((fields["tier"] as? Int).map(String.init) ?? "?")"
@@ -380,6 +389,8 @@ func remoteEvent(_ kind: String, _ fields: [String: Any], title: String?, at: Da
         let why = fields["why"] as? String ?? ""
         said = "The next battle was not started" + (why.isEmpty ? "" : ": \(why)")
     case "waitingForBattle": said = "No battle is showing in the game: the capture waits for one"
+    case "endWaveNotDone":
+        said = "The Dissonant run could not be ended at wave \((fields["endWave"] as? Int).map(String.init) ?? "?"), and goes on"
     case "tournament": said = "The battle is a tournament's"
     case "cardPreset": said = "The card preset was changed" + ((fields["to"] as? String).map { " to \($0)" } ?? "")
     case "workshopPreset": said = "The Workshop preset was changed" + ((fields["to"] as? String).map { " to \($0)" } ?? "")
@@ -428,6 +439,7 @@ extension CaptureModel {
         said.workshopPresetNext = facts.workshopPresetNext
         if facts.startNext, !replaying { said.startNext = true }
         said.dissonant = facts.dissonant
+        said.endWave = facts.endWave
         // The battle in hand's own account, as the Battles page has it.
         if let summary = battles.indices.contains(battle - 1) ? battles[battle - 1] : battles.last {
             said.coinsEarnedText = summary.coins

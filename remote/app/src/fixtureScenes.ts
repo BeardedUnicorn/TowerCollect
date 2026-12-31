@@ -24,6 +24,8 @@ export const scenes: Record<string, Scene> = {
   // Come back to after nine hours.
   back: (data) => ({ ...data, events: backEvents() }),
   paused: (data) => status(data, { state: 'paused' }),
+  // A Dissonant run that is to be ended at a wave.
+  'end-wave': (data) => status(data, { wave: 4212, endWave: 5000 }),
   failing: (data) => status(data, { recogniserFailing: true }),
   quiet: (data) => status(data, { quiet: 1 }),
   stalled: (data) => status(data, { quiet: 2 }),

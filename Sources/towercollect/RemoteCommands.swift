@@ -23,6 +23,8 @@ struct DriverCommand: Sendable, Equatable {
 
     /// Whether it would end the battle in hand.
     var endsBattle: Bool { name == "endBattle" || name == "startRun" || (name == "start" && args.when == "now" && args.kind != "inHand") }
+    /// Whether it is for the battle it was sent in and no other: one that would end it, or say at which wave it ends.
+    var isForItsBattle: Bool { endsBattle || name == "setEndWave" }
 
     /// Whether it has waited too long to be done, and for how long past its time.
     func tooLate(now: Date = Date()) -> TimeInterval? {
@@ -32,7 +34,7 @@ struct DriverCommand: Sendable, Equatable {
 }
 
 /// The commands the capture thread does. (The others are flags, or the viewer's.)
-let driverCommandNames: Set<String> = ["setSpeed", "setAutoRestart", "setUpgradePreset", "setCardPreset", "setWorkshopPreset", "setCollect", "setCollection", "endBattle", "start", "startRun"]
+let driverCommandNames: Set<String> = ["setSpeed", "setAutoRestart", "setUpgradePreset", "setCardPreset", "setWorkshopPreset", "setCollect", "setCollection", "endBattle", "setEndWave", "start", "startRun"]
 
 private let waitingCommands = Mutex<[DriverCommand]>([])
 
@@ -132,8 +134,8 @@ func queueAskedBattle(found: Bool) {
     // back to after the tournament (until 2026-12-27; seen in the code). A run asked for with no tier has no tier to
     // wait with, and is as it was.
     if driver.nextTier != nil, let tab = options.dissonant {
-        driver.nextKind = .dissonant(tab)
-        options.dissonant = nil
+        driver.nextKind = .dissonant(tab, endWave: options.endWave)
+        options.ask(dissonant: nil)
     }
 }
 
@@ -180,7 +182,7 @@ func doDriverCommands(at moment: DriverMoment) {
         if let id = id { onMain { remoteLink?.answer(id, state: "running", message: nil) } }
         // One that ends a battle ends the one it was sent in: pressed twice, or as the battle ended by
         // itself, it must not end the next. (Waiting for a battle there is none to end.)
-        let another = command.endsBattle && moment != .waitingForBattle && command.battle.map { $0 != driver.battles } ?? false
+        let another = command.isForItsBattle && moment != .waitingForBattle && command.battle.map { $0 != driver.battles } ?? false
         let outcome = another ? .failed("The battle it was sent in is over and another has begun. Nothing was done") : perform(command, at: moment)
         // (Before the answer: the agent's queue goes by the status that follows it.)
         tellStartNext()
@@ -243,6 +245,7 @@ private func controlName(_ command: String) -> String {
     case "setCollect": return "The switch"
     case "setCollection": return "Every wave"
     case "endBattle": return "End battle"
+    case "setEndWave": return "End at a wave"
     default: return "Start"
     }
 }
@@ -359,6 +362,8 @@ private func perform(_ command: DriverCommand, at moment: DriverMoment) -> Drive
         let next = driver.nextTournament != nil ? "the tournament" : driver.nextTier.map { "the battle on Tier \($0)" }
         driver.stopAfterBattle = next == nil
         return .did(next.map { "The battle is ended, and \($0) is started next" } ?? "The battle is ended: the game goes to its main menu and the capture stops")
+    case "setEndWave":
+        return changeEndWave(to: command.args.endWave, at: moment)
     case "setCardPreset":
         guard let name = command.args.name?.trimmingCharacters(in: .whitespaces), !name.isEmpty else { return .failed("No preset was named") }
         if moment == .waitingForBattle {
@@ -410,6 +415,22 @@ private func perform(_ command: DriverCommand, at moment: DriverMoment) -> Drive
     }
 }
 
+/// The wave the Dissonant run in hand is ended at, changed from the apps, or nil for none (EndWave.swift).
+private func changeEndWave(to wave: Int?, at moment: DriverMoment) -> DriverOutcome {
+    guard moment != .waitingForBattle else { return .failed("There is no current battle to end at a wave") }
+    guard moment != .battleOver else { return .failed("The battle has ended") }
+    guard inADissonantRun(), !driver.tournament.isTournament else { return .failed("Only a Dissonant run is ended at a wave, and the current battle is not one") }
+    guard let wave = wave else {
+        setEndWave(nil, by: "remote")
+        return .did("This Dissonant run goes on until the tower falls")
+    }
+    guard endWaves.contains(wave) else { return .failed("A Dissonant run is ended at a wave from \(endWaves.lowerBound) to \(endWaves.upperBound)") }
+    // (At once is what End battle is for.)
+    if !driver.titleIsLastBattles, let now = driver.waveNow, wave <= now { return .failed("The battle is at wave \(now) already: End battle ends it now") }
+    setEndWave(wave, by: "remote")
+    return .did("This Dissonant run is ended at wave \(wave)")
+}
+
 /// A start (the agent's one command for every kind of start): the battle asked for, a battle or a
 /// Dissonant run on a tier, or the battle in hand ("inHand"), recorded as it stands. Waiting for a
 /// battle, it is the one started from the main menu. With a battle in hand it comes after it ends
@@ -432,7 +453,7 @@ private func start(_ command: DriverCommand, at moment: DriverMoment) -> DriverO
         driver.farmAfterTournament = nil
         driver.endForStart = false
         options.tier = nil
-        options.dissonant = nil
+        options.ask(dissonant: nil)
         (options.tournament, options.ticketGems) = (false, 0)
         remoteFacts.withLock { $0.dissonant = nil }
         guard moment == .waitingForBattle else { return .did("The current battle is recorded, and no other is started") }
@@ -444,6 +465,8 @@ private func start(_ command: DriverCommand, at moment: DriverMoment) -> DriverO
     guard let tier = args.tier, (1...99).contains(tier) else { return .failed("A battle needs a tier from 1 to 99") }
     let tab = kind == "dissonant" ? args.dissonant ?? "keep" : nil
     if let tab = tab, tab != "keep", DissonantTab(rawValue: tab) == nil { return .failed("A Dissonant run disables Attack, Defense, Utility or Ultimate Weapons") }
+    let endWave = tab == nil ? nil : args.endWave
+    if let wave = endWave, !endWaves.contains(wave) { return .failed("A Dissonant run is ended at a wave from \(endWaves.lowerBound) to \(endWaves.upperBound)") }
     /// `atOnce`: the battle asked for is the next thing. Behind the battle in hand its speed waits for
     /// it (`startAtChosenSpeed`), as the app says ("Set when the run starts").
     /// So does its kind (`driver.nextKind`): `options.dissonant` is the farm in hand's until then.
@@ -451,9 +474,9 @@ private func start(_ command: DriverCommand, at moment: DriverMoment) -> DriverO
         takeAutoRestart(args)
         takeSpeed(args, atOnce: atOnce)
         takePresetAsked(args, atOnce: atOnce)
-        guard atOnce else { driver.nextKind = tab.map { .dissonant($0) } ?? .usual; return }
+        guard atOnce else { driver.nextKind = tab.map { .dissonant($0, endWave: endWave) } ?? .usual; return }
         driver.nextKind = nil
-        options.dissonant = tab
+        options.ask(dissonant: tab, endWave: endWave)
         if tab == nil { remoteFacts.withLock { $0.dissonant = nil } }
     }
     let what = (kind == "dissonant" ? "Dissonant run" : "battle") + " on Tier \(tier)"
@@ -487,7 +510,7 @@ private func start(_ command: DriverCommand, at moment: DriverMoment) -> DriverO
     // end, and, behind a tournament's battle, in place of the farm it would go back to.
     driver.nextTournament = nil
     if now { return .did("The battle is ended: starting a \(what) from the main menu") }
-    if driver.tournament.isTournament { driver.farmAfterTournament = Driver.Farm(tier: tier, dissonant: tab) }
+    if driver.tournament.isTournament { driver.farmAfterTournament = Driver.Farm(tier: tier, dissonant: tab, endWave: endWave) }
     recordEvent("startQueued", ["kind": kind, "tier": tier, "when": "next"])
     return .did(over ? "The battle has ended: a \(what) is started from the main menu" : "A \(what) is started when the current battle ends")
 }
@@ -537,7 +560,7 @@ func takePresetNext() {
 func takeKindNext() {
     guard let kind = driver.nextKind else { return }
     driver.nextKind = nil
-    options.dissonant = kind.tab
+    options.ask(dissonant: kind.tab, endWave: kind.endWave)
     if kind == .usual { remoteFacts.withLock { $0.dissonant = nil } }
 }
 
@@ -572,7 +595,7 @@ private func startTournament(_ args: RemoteArgs, at moment: DriverMoment) -> Dri
         options.tournament = true
         options.ticketGems = gems
         options.tier = nil
-        options.dissonant = nil
+        options.ask(dissonant: nil)
         return .did("Entering the tournament from the main menu")
     }
     guard !driver.tournament.isTournament else { return .failed("The current battle is a tournament's already") }

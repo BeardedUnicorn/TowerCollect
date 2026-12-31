@@ -350,11 +350,11 @@ export class BattleQueue {
       }
       if (start[key]) this.given[key] = want; else delete this.given[key];
     }
-    const { kind, tier, speed, dissonant, upgrades } = start;
+    const { kind, tier, speed, dissonant, endWave, upgrades } = start;
     // Its upgrade preset with it, "auto" where it names none: the tool sets the battle's perks by it at the main
     // menu, before the battle begins (since 2026-12-27; `begun` tells it again, for what the battle buys by).
     const said = await this.parts.ask('start', {
-      kind, when: 'next', ...(kind !== 'tournament' && tier !== undefined ? { tier } : {}), ...(speed !== undefined ? { speed } : {}), ...(kind === 'dissonant' ? { dissonant: dissonant ?? 'keep' } : {}),
+      kind, when: 'next', ...(kind !== 'tournament' && tier !== undefined ? { tier } : {}), ...(speed !== undefined ? { speed } : {}), ...(kind === 'dissonant' ? { dissonant: dissonant ?? 'keep', ...(endWave ? { endWave } : {}) } : {}),
       ...(kind !== 'tournament' ? { upgrades: upgrades ?? 'auto' } : {}),
     });
     if (turn !== this.turn) return;

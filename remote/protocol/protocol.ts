@@ -150,6 +150,8 @@ export interface RemoteStatus {
   startNext?: boolean | null;
   /// The tab the Dissonant run in hand goes without ("Utility"; "on" when not known), or null for a usual battle.
   dissonant?: string | null;
+  /// The wave that run is ended at (since 2026-12-30), or absent where it goes on until the tower falls.
+  endWave?: number | null;
   upgradePreset?: string | null;
   /// Why that upgrade preset, or none, in the tool's words ("the card preset in use is Farm"), and how the
   /// perks of a preset were last set at the main menu (since 2026-12-25; absent from an older tool, and
@@ -290,6 +292,8 @@ export type CommandType =
   | 'resume'
   | 'stopTool'
   | 'endBattle'
+  /// The wave the Dissonant run in hand is ended at (`endWave`; absent: none), since 2026-12-30.
+  | 'setEndWave'
   | 'setSpeed'
   | 'setAutoRestart'
   | 'setUpgradePreset'
@@ -354,6 +358,8 @@ export interface CommandArgs {
   /// startRun: a Dissonant run, with the upgrade tab to disable, or 'keep' for the one the game
   /// last had. Absent: a usual battle.
   dissonant?: DissonantChoice;
+  /// start of a Dissonant run, setEndWave: the wave it is ended at, as if the tower had fallen there. Absent: none.
+  endWave?: number;
   /// start: the battle asked for (`StartKind`).
   kind?: StartKind;
   /// start: with a battle in hand, whether the battle asked for comes after it ends ('next', the
@@ -393,6 +399,11 @@ export const collects: Collect[] = ['gems', 'demon', 'upgrades'];
 /// The tab a Dissonant run goes without ('weapons' is Ultimate Weapons), or the game's own last choice.
 export type DissonantChoice = 'keep' | 'attack' | 'defense' | 'utility' | 'weapons';
 export const dissonantChoices: DissonantChoice[] = ['keep', 'attack', 'defense', 'utility', 'weapons'];
+
+/// The waves a Dissonant run may be asked to end at (`endWaves` in EndWave.swift).
+export const lowestEndWave = 2, highestEndWave = 99_999;
+/// Where a Dissonant run's boost stops growing: a run gains nothing by going on past it.
+export const dissonantTopWave = 5000;
 
 export type CommandState = 'pending' | 'accepted' | 'running' | 'done' | 'failed';
 
@@ -948,7 +959,7 @@ export type ToMac =
 // these shapes do not have fails there. Each list is held to its shape by the compiler: a name
 // that is no field of it, or a field left out of the list, does not compile.
 type Listed<Shape, Names extends ReadonlyArray<keyof Shape>> = Exclude<keyof Shape, Names[number]> extends never ? true : never;
-export const remoteStatusFields = ['v', 'mode', 'state', 'folder', 'startedAt', 'updatedAt', 'tier', 'wave', 'battle', 'cashText', 'coinsText', 'coinsPerHour', 'wavesPerHour', 'gameSpeed', 'gameSpeedTop', 'autoRestart', 'cardPreset', 'cardPresetNext', 'workshopPreset', 'workshopPresetNext', 'startNext', 'dissonant', 'upgradePreset', 'upgradePresetWhy', 'perksSet', 'gemsGained', 'coinsEarnedText', 'coinsEarned', 'cellsEarned', 'tournament', 'league', 'heatNextWave', 'heatConditions', 'heatChange', 'rank', 'collect', 'collectWhy', 'collectAsked', 'recogniserFailing', 'relaunches', 'quiet', 'driving', 'gems', 'demon', 'buying'] as const satisfies ReadonlyArray<keyof RemoteStatus>;
+export const remoteStatusFields = ['v', 'mode', 'state', 'folder', 'startedAt', 'updatedAt', 'tier', 'wave', 'battle', 'cashText', 'coinsText', 'coinsPerHour', 'wavesPerHour', 'gameSpeed', 'gameSpeedTop', 'autoRestart', 'cardPreset', 'cardPresetNext', 'workshopPreset', 'workshopPresetNext', 'startNext', 'dissonant', 'endWave', 'upgradePreset', 'upgradePresetWhy', 'perksSet', 'gemsGained', 'coinsEarnedText', 'coinsEarned', 'cellsEarned', 'tournament', 'league', 'heatNextWave', 'heatConditions', 'heatChange', 'rank', 'collect', 'collectWhy', 'collectAsked', 'recogniserFailing', 'relaunches', 'quiet', 'driving', 'gems', 'demon', 'buying'] as const satisfies ReadonlyArray<keyof RemoteStatus>;
 export const remoteStatusFieldsWhole: Listed<RemoteStatus, typeof remoteStatusFields> = true;
 export const remoteEventFields = ['at', 'kind', 'title', 'battle', 'wave', 'tier', 'reason', 'seconds', 'by'] as const satisfies ReadonlyArray<keyof RemoteEvent>;
 export const remoteEventFieldsWhole: Listed<RemoteEvent, typeof remoteEventFields> = true;

@@ -12,6 +12,8 @@ export interface SetupStart {
   kind: Exclude<StartKind, 'inHand'>;
   tier?: number;
   dissonant?: DissonantChoice;
+  /// A Dissonant run's: the wave it is ended at (since 2026-12-30).
+  endWave?: number;
   /// The card preset and the Workshop preset set first, in the game.
   cards?: string;
   workshop?: string;
@@ -52,9 +54,15 @@ export function battleOf(start: SetupStart): string {
   return `Dissonant Tier ${start.tier ?? '?'}${tab ? ` · no ${tab}` : ''}`;
 }
 
+/// The wave a Dissonant run is ended at, in words: "ends at wave 5,000".
+export function endsAt(wave: number): string {
+  return `ends at wave ${wave.toLocaleString('en-US')}`;
+}
+
 /// What it is played with, where it says: "Farming cards", "Farm upgrades", "x5".
 export function playedWith(start: SetupStart): string[] {
   return [
+    start.kind === 'dissonant' && start.endWave != null ? endsAt(start.endWave) : null,
     start.cards ? `${start.cards} cards` : null,
     start.workshop ? `${start.workshop} Workshop` : null,
     start.without?.includes('upgrades') ? 'no upgrades' : start.upgrades && start.upgrades !== 'auto' ? `${start.upgrades} upgrades` : null,

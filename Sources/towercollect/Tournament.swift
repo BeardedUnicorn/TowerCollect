@@ -912,6 +912,7 @@ func battleCounted() {
     driver.endedByTool = false
     driver.stopAfterBattle = false
     driver.battleLeftSince = nil
+    letEndWaveGo()
     let battle = driver.battles
     remoteFacts.withLock { $0.battle = battle }
 }
@@ -922,7 +923,10 @@ func battleCounted() {
 func farmInHand(finished: Bool = true) -> Driver.Farm? {
     guard !driver.tournament.isTournament else { return nil }
     let tier = firstMatch(#"Tier\s*(\d+)"#, in: lastPanelKey ?? "").flatMap { Int($0[1]) }
-    return Driver.Farm(tier: tier, dissonant: finished && inADissonantRun() ? nil : options.dissonant)
+    let dissonant = inADissonantRun()
+    guard !(finished && dissonant), let tab = options.dissonant else { return Driver.Farm(tier: tier, dissonant: nil) }
+    // (The run in hand by the wave it has now, which the apps may have changed since it was asked for.)
+    return Driver.Farm(tier: tier, dissonant: tab, endWave: dissonant ? driver.endWave : options.endWave)
 }
 
 /// Whether the battle in hand, or the one that has just ended, is a Dissonant run: by what the tool
@@ -951,7 +955,7 @@ func farmAfterATournamentCarriedOn() -> Driver.Farm? {
 func farmAfterDissonant() -> Bool {
     guard driver.nextTier == nil, !driver.tournament.isTournament, inADissonantRun() else { return false }
     let tier = farmInHand()?.tier
-    options.dissonant = nil
+    options.ask(dissonant: nil)
     remoteFacts.withLock { $0.dissonant = nil }
     // (With a tournament to come first, its own farm says the tier: `restartBattle`.)
     if driver.nextTournament == nil { driver.nextTier = tier }

@@ -8,6 +8,8 @@ import {
   inviteKey,
   commandMaxAgeMs,
   dissonantChoices,
+  highestEndWave,
+  lowestEndWave,
   startKinds,
   type AgentState,
   type CaptureState,
@@ -30,7 +32,7 @@ import {
   type WidgetBattle,
   type WidgetSummary,
 } from '@towercollect/protocol';
-import { alertRows, battleOf, longestName, type AlertChoices, type AlertKind, type Goal, type SetupStart, type StartSetup } from '@towercollect/protocol/plans';
+import { alertRows, battleOf, endsAt, longestName, type AlertChoices, type AlertKind, type Goal, type SetupStart, type StartSetup } from '@towercollect/protocol/plans';
 import { earnedBetween, earnedBy, gameLength, localMidnight } from '@towercollect/protocol/days';
 
 /// Splits what a socket gives into lines: a line may come in pieces, and several at once.
@@ -78,12 +80,13 @@ const tabWords: Record<string, string> = { attack: 'Attack', defense: 'Defense',
 
 /// A capture as it is started, in the words of the controls it was asked for with: "Tier 1, Auto-restart on". The
 /// log's line of a start: the arguments themselves are in the launch's own file (machine.ts `startCapture`).
-export function launchWords(args: { tier: number | null; autoRestart: boolean; speed: number | null; dissonant?: DissonantChoice; without?: Collect[]; upgrades?: string | null; when?: StartWhen; kind?: StartKind; ticketGems?: number; collect?: CollectAsked }): string {
+export function launchWords(args: { tier: number | null; autoRestart: boolean; speed: number | null; dissonant?: DissonantChoice; endWave?: number; without?: Collect[]; upgrades?: string | null; when?: StartWhen; kind?: StartKind; ticketGems?: number; collect?: CollectAsked }): string {
   const tournament = args.kind === 'tournament', inHand = !tournament && args.tier === null;
   const tab = args.dissonant && tabWords[args.dissonant];
   const without = args.without ?? [];
   return [
     inHand ? 'the current battle, as it stands' : tournament ? 'Tournament' : `${args.dissonant ? 'Dissonant ' : ''}Tier ${args.tier}${tab ? `, no ${tab}` : ''}`,
+    args.dissonant && args.endWave ? endsAt(args.endWave) : null,
     tournament && args.ticketGems ? `a ticket for up to ${args.ticketGems} gems` : null,
     !inHand && args.when === 'now' ? 'ending the current battle first' : null,
     `Auto-restart ${args.autoRestart ? 'on' : 'off'}`,
@@ -110,6 +113,7 @@ export function commandWords(type: string, args?: unknown): string {
     case 'resume': return 'Resume';
     case 'stopTool': return 'Stop';
     case 'endBattle': return 'End battle';
+    case 'setEndWave': return typeof said.endWave === 'number' ? `End at wave ${said.endWave.toLocaleString('en-US')}` : 'End at a wave off';
     case 'setSpeed': return `Game speed${typeof said.speed === 'number' ? ` x${said.speed}` : ''}`;
     case 'setAutoRestart': return `Auto-restart ${on}`;
     case 'setUpgradePreset': return `Upgrade preset${name}`;
@@ -122,7 +126,7 @@ export function commandWords(type: string, args?: unknown): string {
     case 'start':
       if (said.kind === 'inHand' || (said.kind === undefined && said.tier === undefined && !said.dissonant)) return 'Record the current battle';
       if (said.kind === 'tournament') return `Enter the tournament ${when}` + (typeof said.ticketGems === 'number' && said.ticketGems > 0 ? `, a ticket for up to ${said.ticketGems} gems` : '');
-      return `Start ${tier} ${when}`;
+      return `Start ${tier} ${when}` + (said.kind === 'dissonant' && typeof said.endWave === 'number' ? `, ${endsAt(said.endWave)}` : '');
     case 'refreshHistory': return 'Refresh history';
     case 'setPhoneLink': return `Phone link ${on}`;
     case 'saveSetup': return `Save the setup${typeof setup?.name === 'string' && setup.name.trim() !== '' ? ` ${setup.name.trim()}` : ''}`;
@@ -177,6 +181,7 @@ const argTypes: Record<keyof CommandArgs, (value: unknown) => boolean> = {
   name: (value) => typeof value === 'string',
   tier: (value) => typeof value === 'number' && Number.isInteger(value),
   dissonant: (value) => typeof value === 'string',
+  endWave: (value) => typeof value === 'number' && Number.isInteger(value) && value >= lowestEndWave && value <= highestEndWave,
   kind: (value) => typeof value === 'string',
   when: (value) => value === 'next' || value === 'now',
   ticketGems: (value) => typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= maxTicketGems,
@@ -338,6 +343,8 @@ export interface StartAsked {
   autoRestart: boolean;
   speed: number | null;
   dissonant?: DissonantChoice;
+  /// The wave a Dissonant run is ended at; said of any other battle it is let go.
+  endWave?: number;
   without: Collect[];
   upgrades: unknown;
   /// A tournament's: the most gems a ticket may cost, with no free one (0: the free ticket only).
@@ -367,7 +374,7 @@ export function startAsked(type: 'start' | 'startRun' | 'startMonitor', args: Co
   if (args.speed !== undefined && speed === null) return 'Nothing was started: the game speed asked for is not one the game has';
   const dissonant = kind === 'dissonant' ? dissonantAsked(args.dissonant ?? 'keep') : undefined;
   if (dissonant === null) return 'Nothing was started: a Dissonant run disables attack, defense, utility or weapons';
-  return { ...base, tier, speed, ...(dissonant ? { dissonant } : {}) };
+  return { ...base, tier, speed, ...(dissonant ? { dissonant, ...(args.endWave != null ? { endWave: args.endWave } : {}) } : {}) };
 }
 
 /// A setup to be kept, or put in the queue: what of it is known, and nothing else of what was sent; or why it
@@ -385,7 +392,7 @@ export function setupAsked(value: unknown): StartSetup | string {
   const name = (each: unknown) => (typeof each === 'string' && each.trim() !== '' ? each.trim().slice(0, 100) : undefined);
   const start: SetupStart = {
     kind: args.kind,
-    ...(asked.tier !== null ? { tier: asked.tier } : {}), ...(asked.dissonant ? { dissonant: asked.dissonant } : {}),
+    ...(asked.tier !== null ? { tier: asked.tier } : {}), ...(asked.dissonant ? { dissonant: asked.dissonant } : {}), ...(asked.endWave ? { endWave: asked.endWave } : {}),
     ...(name(args.cards) ? { cards: name(args.cards) } : {}), ...(name(args.workshop) ? { workshop: name(args.workshop) } : {}), ...(name(args.upgrades) ? { upgrades: name(args.upgrades) } : {}),
     ...(asked.speed !== null ? { speed: asked.speed } : {}), ...(args.on !== undefined ? { on: args.on } : {}), ...(asked.collect ? { collect: asked.collect } : {}),
     ...(args.without ? { without: asked.without } : {}), ...(asked.ticketGems ? { ticketGems: asked.ticketGems } : {}),
@@ -416,7 +423,7 @@ export function alertsAsked(value: unknown): AlertChoices | null {
 /// menu (a Dissonant run when one is asked for); a battle the game is already in is recorded
 /// first and the one asked for started when it ends, or with `when` 'now' it is ended first. With
 /// none: the battle in hand, recorded as it stands at the speed it is found at, starting none.
-export function captureArguments(socket: string, args: { tier: number | null; autoRestart: boolean; speed: number | null; dissonant?: DissonantChoice; without?: Collect[]; upgrades?: string | null; when?: StartWhen; kind?: StartKind; ticketGems?: number; collect?: CollectAsked }): string[] {
+export function captureArguments(socket: string, args: { tier: number | null; autoRestart: boolean; speed: number | null; dissonant?: DissonantChoice; endWave?: number; without?: Collect[]; upgrades?: string | null; when?: StartWhen; kind?: StartKind; ticketGems?: number; collect?: CollectAsked }): string[] {
   const said = ['--remote', socket, '--plain'];
   // How much it films, when not left to auto (Collection.swift).
   if (args.collect && args.collect !== 'auto') said.push('--collect', args.collect);
@@ -439,6 +446,7 @@ export function captureArguments(socket: string, args: { tier: number | null; au
   }
   said.push('--auto-start', '--tier', String(args.tier));
   if (args.dissonant) said.push(...(args.dissonant === 'keep' ? ['--dissonant'] : ['--dissonant', args.dissonant]));
+  if (args.dissonant && args.endWave) said.push('--end-at-wave', String(args.endWave));
   if (args.when === 'now') said.push('--start-when', 'now');
   if (args.autoRestart) said.push('--auto-restart');
   if (args.speed !== null) said.push('--speed', String(args.speed));

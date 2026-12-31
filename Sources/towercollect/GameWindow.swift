@@ -961,6 +961,7 @@ func pauseAtOnce(app: String, folder: String, foreground: Bool, kind: BattleKind
                 guard started.done else { fail("\(started.message ?? "The Dissonant run could not be started"). No battle was started") }
                 print(paint("Starting a Dissonant run from its open box: \(started.message ?? "").", .bold, .cyan))
                 recordEvent("battleStarted", ["by": "Dissonant Run", "disabled": started.message ?? ""])
+                takeEndWaveAsked()
                 options.tier = nil
                 nextStart = Date().addingTimeInterval(2)
                 waiting = true
@@ -1028,6 +1029,7 @@ func pauseAtOnce(app: String, folder: String, foreground: Bool, kind: BattleKind
                     guard started.done else { fail("\(started.message ?? "The Dissonant run could not be started"). No battle was started") }
                     print(paint("Starting a Dissonant run: \(started.message ?? "").", .bold, .cyan))
                     recordEvent("battleStarted", battleStartedFields(by: "Dissonant Run", menu: seen.words).merging(["disabled": started.message ?? ""]) { first, _ in first })
+                    takeEndWaveAsked()
                     nextStart = Date().addingTimeInterval(2)
                     waiting = true
                     continue

@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, 
 import type { RunSummary } from '@towercollect/protocol';
 import { triedOf, type PresetStat, type PresetsRead, type PresetsSaved, type PresetTried, type Tried } from '@towercollect/protocol/presets';
 import { count, figure } from '../blocks/format';
-import { Chevron, ConfirmButton, EmptyState, Fold, Icon, Notice, Page, Panel, Setting, Sheet, Skeleton, Switch } from '../ui';
+import { Chevron, ConfirmButton, EmptyState, Fold, Icon, Notice, NumberField, Page, Panel, Setting, Sheet, Skeleton, Switch } from '../ui';
 import { whenOf } from './clock';
 import { addEntry, changedPresets, copyPreset, entriesOf, fileOf, goalOf, levelOf, listOf, moveEntry, nameTaken, perksOf, presetIn, presetNamesIn, removeEntry, removePreset, setEntry, setField, setPerks, statNamed, statsOf, textOf, withField, withGoal, wrongWith, type Fields, type Goal, type Json, type PerkList, type PresetFile } from './presetEdit';
 
@@ -29,38 +29,6 @@ const tabNames: Record<string, string> = { attack: 'Attack', defense: 'Defense',
 
 function Pick({ value, label, onChange, children, wrong }: { value: string; label: string; onChange: (value: string) => void; children: ReactNode; wrong?: boolean }) {
   return <span className={'select' + (wrong ? ' wrong' : '')}><select aria-label={label} value={value} onChange={(event) => onChange(event.target.value)}>{children}</select><Chevron down /></span>;
-}
-
-/// A whole number typed in, taken as it is typed where it is one that may be, and put right as the field is left.
-/// Left empty it is none, where there may be none.
-function NumberField({ value, label, onChange, min = 0, max, none, late }: {
-  value: number | null; label: string; onChange: (value: number | null) => void; min?: number; max?: number;
-  /// What an empty field stands for; without it a field left empty goes back to what it was.
-  none?: string;
-  /// Taken only as the field is left: what each figure typed on the way to it would do is not wanted.
-  late?: boolean;
-}) {
-  const shown = value === null ? '' : String(value);
-  const [typed, setTyped] = useState(shown);
-  useEffect(() => setTyped(shown), [shown]);
-  const numberOf = (words: string) => { const said = words.replace(/[,\s]/g, ''); return said === '' ? null : Number(said); };
-  const typing = (words: string) => {
-    setTyped(words);
-    const number = numberOf(words);
-    if (!late && number !== null && number !== value && Number.isInteger(number) && number >= min && number <= (max ?? number)) onChange(number);
-  };
-  const take = () => {
-    const number = numberOf(typed);
-    if (number === null ? none === undefined : !Number.isInteger(number)) return setTyped(shown);
-    const next = number === null ? null : Math.min(max ?? number, Math.max(min, number));
-    setTyped(next === null ? '' : String(next));
-    if (next !== value) onChange(next);
-    // A place is the row's own, which the move does not change: the field says it again. (Left saying the number
-    // typed, "1" in the third row, it moved whatever stood in that row to the top when it was next left; until
-    // 2026-12-27.)
-    if (late) setTyped(shown);
-  };
-  return <input className="number-field" inputMode="numeric" aria-label={label} placeholder={none} value={typed} onChange={(event) => typing(event.target.value)} onBlur={take} onKeyDown={(event) => { if (event.key === 'Enter') take(); else if (event.key === 'Escape') setTyped(shown); }} />;
 }
 
 /// Text taken as it is left, for what may be "1.00M" as well as a number.

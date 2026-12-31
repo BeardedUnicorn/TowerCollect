@@ -424,8 +424,10 @@ final class Driver: @unchecked Sendable {
     var restartFailure: String? = nil
     enum NextKind: Equatable, Sendable {
         case usual
-        case dissonant(String)
-        var tab: String? { if case .dissonant(let tab) = self { return tab } else { return nil } }
+        /// The tab it goes without, and the wave it is to be ended at, if any.
+        case dissonant(String, endWave: Int? = nil)
+        var tab: String? { if case .dissonant(let tab, _) = self { return tab } else { return nil } }
+        var endWave: Int? { if case .dissonant(_, let wave) = self { return wave } else { return nil } }
     }
     var nextCards: String? = nil
     /// The Workshop preset to take at the main menu on the way, as the cards are (WorkshopPresets.swift).
@@ -442,6 +444,13 @@ final class Driver: @unchecked Sendable {
     /// End battle was pressed: the game goes to its main menu and the run stops, auto-restart or not
     /// (the player's choice of 2026-12-16). Until the next battle, or a start asked for after it.
     var stopAfterBattle = false
+    /// The wave the battle in hand is ended at, a Dissonant run's alone (EndWave.swift); how often that was tried, and
+    /// the tile's wave at the last try; the wave it has been ended for; and one that waits to be known for this battle's.
+    var endWave: Int? = nil
+    var endWaveTries = 0
+    var endWaveTriedAt: Int? = nil
+    var endedForWave: Int? = nil
+    var endWaveBefore: EndWaveBefore? = nil
     /// Since when the main menu has shown with the battle still in hand (RESUME BATTLE).
     var battleLeftSince: Date? = nil
     /// The speed could not be set after the Mac slept, for want of a picture: it is set when there is one.
@@ -455,6 +464,8 @@ final class Driver: @unchecked Sendable {
     struct Farm: Equatable, Sendable {
         var tier: Int?
         var dissonant: String?
+        /// The wave that run was to be ended at: one cut short for a tournament is made again as it was asked for.
+        var endWave: Int? = nil
         /// No farm was broken into, nor one asked for: the tournament was entered from the main
         /// menu, and a farm comes after it only while auto-restart is on.
         var onlyWithRestart = false

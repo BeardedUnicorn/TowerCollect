@@ -195,15 +195,17 @@ func closeExitBox() -> Bool {
 ///
 /// The game is paused first (x0.0), unless it stands paused already: nothing goes by behind the
 /// menu while it is worked. If the battle does not end, the speed is put back.
-func surrenderBattle(paused: Bool) -> DriverOutcome {
-    let outcome = surrender(paused: paused)
+///
+/// `forWave`: the wave it is ended for (EndWave.swift), and not at the player's word.
+func surrenderBattle(paused: Bool, forWave: Int? = nil) -> DriverOutcome {
+    let outcome = surrender(paused: paused, forWave: forWave)
     if outcome.done { driver.endedByTool = true }
     return outcome
 }
 
 private let endedAlready = DriverOutcome.did("The battle had ended already")
 
-private func surrender(paused: Bool) -> DriverOutcome {
+private func surrender(paused: Bool, forWave: Int?) -> DriverOutcome {
     if !paused {
         if seenModalOpen() { closeModal() }
         switch setSpeed(0, must: false) {
@@ -214,14 +216,14 @@ private func surrender(paused: Bool) -> DriverOutcome {
         case .unread: return .failed("The game could not be paused before its menu was opened. The battle was not ended")
         }
     }
-    let outcome = surrenderPaused()
+    let outcome = surrenderPaused(forWave: forWave)
     if !outcome.done, !paused { setSpeed(options.gameSpeed, must: false) }
     return outcome
 }
 
 private func seenModalOpen() -> Bool { look()?.modalOpen ?? false }
 
-private func surrenderPaused() -> DriverOutcome {
+private func surrenderPaused(forWave: Int?) -> DriverOutcome {
     guard let menu = openGameMenu() else {
         return look().map(battleIsOver) == true ? endedAlready : .failed("The game's menu did not open. The battle was not ended")
     }
@@ -240,7 +242,8 @@ private func surrenderPaused() -> DriverOutcome {
     for _ in 0..<12 where !stopRequested {
         guard let seen = look() else { pause(0.4); continue }
         if battleIsOver(seen) {
-            recordEvent("surrendered", ["by": "remote", "button": name])
+            driver.endedForWave = forWave
+            recordEvent("surrendered", ["by": forWave == nil ? "remote" : "endWave", "button": name])
             return .did("The battle is ended")
         }
         if let ends = surrenderButton(in: seen.words) ?? endRoundBox(in: seen.words)?.yes, answers < 3 {

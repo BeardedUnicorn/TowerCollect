@@ -564,6 +564,151 @@ extension SharedStateTests {
         afterABattle(.usual, asked: "utility") { #expect(farmInHand() == Driver.Farm(tier: 7, dissonant: "utility")) }
     }
 
+    // MARK: A Dissonant run ended at a wave (EndWave.swift)
+
+    /// Runs `body` in a Dissonant run on Tier 6 to be ended at `set`, its title and its tile at these waves, and puts all back.
+    private func inARunToEnd(at set: Int?, title: Int, tile: Int, kind: BattleKind = .dissonant(.attack), _ body: () -> Void) {
+        let (key, was, tileWas, taps) = (lastPanelKey, driver.battleKind, home.tileWave, driver.battles)
+        defer { letEndWaveGo(); (lastPanelKey, driver.battleKind, home.tileWave, driver.battles) = (key, was, tileWas, taps) }
+        // (A scripted game's picture is two pixels across: the system's recogniser fails on it, and with no text
+        // read no battle is ended at a wave.)
+        recogniser.replace { _, _, _, _ in [] }
+        defer { recogniser.replace() }
+        inABattle {
+            letEndWaveGo()
+            (lastPanelKey, driver.battleKind, home.tileWave) = ("Tier6-Wave\(title)", kind, tile)
+            options.ask(dissonant: "attack", endWave: set)
+            takeEndWaveAsked()
+            body()
+        }
+    }
+    private var standing: Look { look(battle.map { $0.0 == "x5.0" ? ("x0.0", $0.1, $0.2) : $0 }) }
+    /// The game as it answers a battle ended, and what was tapped.
+    private func reachesItsWave() -> (ended: Bool, taps: [TapPurpose]) {
+        let run = withScriptedGame([standing, column("EXIT BATTLE"), exitBox, ended], answering: true) { endAtWaveIfReached() }
+        return (run.result, purposes(run.taps))
+    }
+
+    @Test func aDissonantRunIsEndedAtTheWaveItWasAskedToEndAt() {
+        // At the wave, and past it: Wave Skip and the Intro Sprint pass waves over.
+        for wave in [5000, 5003] {
+            inARunToEnd(at: 5000, title: wave, tile: wave) {
+                #expect(remoteFacts.withLock { $0.endWave } == 5000)
+                let run = reachesItsWave()
+                #expect(run.ended && run.taps == [.menu, .menu, .surrender] && driver.endedByTool && driver.endedForWave == 5000)
+                // As if the tower had fallen: unlike End battle, it does not stop the capture.
+                #expect(!driver.stopAfterBattle && !goesOn(after: .battleEnded, autoRestart: false) && goesOn(after: .battleEnded, autoRestart: true))
+                driver.nextTier = 9
+                #expect(goesOn(after: .battleEnded, autoRestart: false))
+            }
+        }
+    }
+
+    @Test func aBattleIsNotEndedOnOneReadingOfItsWave() {
+        for (title, tile) in [(4999, 5000), (5000, 4999), (4999, 8999), (4998, 4998)] {
+            inARunToEnd(at: 5000, title: title, tile: tile) {
+                let run = reachesItsWave()
+                #expect(!run.ended && run.taps.isEmpty)
+            }
+        }
+        // The title kept is the last battle's, until the new one's is read.
+        inARunToEnd(at: 5000, title: 5624, tile: 5624) {
+            driver.titleIsLastBattles = true
+            #expect(!reachesItsWave().ended)
+        }
+    }
+
+    @Test func noOtherBattleIsEndedAtAWave() {
+        inARunToEnd(at: 100, title: 5000, tile: 5000, kind: .usual) { #expect(reachesItsWave().taps.isEmpty && !endWaveDue(tile: 5000)) }
+        inARunToEnd(at: 100, title: 5000, tile: 5000) {
+            driver.tournament.tier = "6+"
+            #expect(driver.tournament.isTournament && reachesItsWave().taps.isEmpty && !endWaveDue(tile: 5000))
+        }
+        inARunToEnd(at: nil, title: 5000, tile: 5000) { #expect(reachesItsWave().taps.isEmpty) }
+        // Nor the farm that comes after the run, nor the battle after that.
+        inARunToEnd(at: 5000, title: 5000, tile: 5000) {
+            options.autoRestart = true
+            #expect(reachesItsWave().ended && farmAfterDissonant() && options.dissonant == nil && options.endWave == nil)
+            battleCounted()
+            #expect(driver.endWave == nil && driver.endedForWave == nil && remoteFacts.withLock { $0.endWave } == nil)
+        }
+    }
+
+    @Test func aRunThatWillNotEndIsTriedOnThreeWavesAndGoesOn() {
+        inARunToEnd(at: 5000, title: 5000, tile: 5000) {
+            let strange = look([("SOMETHING NEW", 0.5, 0.6)])
+            func again() -> Int { withScriptedGame([strange], answering: true) { endAtWaveIfReached() }.looks }
+            #expect(again() > 0 && driver.endWaveTries == 1)
+            // Not twice on one wave.
+            #expect(again() == 0 && driver.endWaveTries == 1)
+            home.tileWave = 5001
+            #expect(again() > 0 && driver.endWave == 5000)
+            home.tileWave = 5002
+            #expect(again() > 0 && driver.endWave == nil && remoteFacts.withLock { $0.endWave } == nil && !driver.endedByTool)
+        }
+    }
+
+    @Test func theEndWaveOfTheRunInHandIsChangedFromTheAppsAndOnlyThere() {
+        func ask(_ wave: Int?, sentIn number: Int? = nil) {
+            var asked = RemoteArgs()
+            asked.endWave = wave
+            queueDriverCommand(DriverCommand(name: "setEndWave", args: asked, battle: number ?? driver.battles))
+            #expect(withScriptedGame([look(battle)]) { doDriverCommands(at: .battle) }.taps.isEmpty)
+        }
+        inARunToEnd(at: 5000, title: 3000, tile: 3000) {
+            ask(4000)
+            #expect(driver.endWave == 4000 && remoteFacts.withLock { $0.endWave } == 4000)
+            // One reached already, one out of range, and one sent in the battle before leave it as it is.
+            ask(3000); ask(1); ask(100_000); ask(4500, sentIn: driver.battles - 1)
+            #expect(driver.endWave == 4000)
+            // A run cut short for a tournament is made again to the wave it has now.
+            #expect(farmInHand(finished: false) == Driver.Farm(tier: 6, dissonant: "attack", endWave: 4000))
+            ask(nil)
+            #expect(driver.endWave == nil && remoteFacts.withLock { $0.endWave } == nil)
+        }
+        inARunToEnd(at: nil, title: 3000, tile: 3000, kind: .usual) { ask(4000); #expect(driver.endWave == nil) }
+    }
+
+    @Test func theEndWaveWaitsWithTheRunItWasAskedForWith() {
+        inABattle {
+            defer { letEndWaveGo(); driver.nextKind = nil }
+            var asked = RemoteArgs()
+            (asked.kind, asked.when, asked.tier, asked.dissonant, asked.endWave) = ("dissonant", "next", 6, "attack", 5000)
+            queueDriverCommand(DriverCommand(name: "start", args: asked, battle: driver.battles))
+            _ = withScriptedGame([look(battle)]) { doDriverCommands(at: .battle) }
+            #expect(driver.nextKind == .dissonant("attack", endWave: 5000) && options.endWave == nil && driver.endWave == nil)
+            takeKindNext()
+            #expect(options.dissonant == "attack" && options.endWave == 5000)
+            // Said of a usual battle it is nothing.
+            (asked.kind, asked.dissonant) = ("battle", nil)
+            queueDriverCommand(DriverCommand(name: "start", args: asked, battle: driver.battles))
+            _ = withScriptedGame([look(battle)]) { doDriverCommands(at: .battle) }
+            #expect(driver.nextKind == .usual)
+            takeKindNext()
+            #expect(options.dissonant == nil && options.endWave == nil)
+        }
+    }
+
+    // A title misread lower counts as a new battle, and a start after a crash finds a battle it did not start.
+    @Test func anEndWavePutAsideIsTakenUpOnlyInTheBattleItWasSetFor() {
+        func settled(_ before: EndWaveBefore, title: String) -> Int? {
+            var wave: Int? = nil
+            inARunToEnd(at: nil, title: 1, tile: 1) {
+                (driver.endWaveBefore, lastPanelKey) = (before, title)
+                settleEndWave()
+                if title != before.key { #expect(driver.endWaveBefore == nil) }
+                wave = driver.endWave
+            }
+            return wave
+        }
+        let before = EndWaveBefore(wave: 5000, tier: 6, reached: 3000, key: "Tier6-Wave300")
+        #expect(settled(before, title: "Tier6-Wave3001") == 5000)
+        #expect(settled(before, title: "Tier6-Wave300") == nil)
+        #expect(settled(before, title: "Tier6-Wave301") == nil)
+        #expect(settled(before, title: "Tier7-Wave3001") == nil)
+        #expect(settled(EndWaveBefore(wave: 5000), title: "Tier6-Wave4") == 5000)
+    }
+
     @Test func aStartWhoseBattleDoesNotEndLeavesAllAsItWas() {
         inABattle {
             (options.autoRestart, options.dissonant) = (false, "defense")

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { defaultShow, type BattleSummary, type RemoteStatus, type RunSummary } from '@towercollect/protocol';
 import {
-  LineSplitter, PushPace, Throttle, askedFor, captureArguments, startAsked, cardSwitchSaid, workshopSwitchSaid, dissonantAsked, dissonantPresets, filled, lastWords, markLive, mayAttach, otherMac, periodTotals,
+  LineSplitter, PushPace, Throttle, askedFor, captureArguments, setupAsked, startAsked, cardSwitchSaid, workshopSwitchSaid, dissonantAsked, dissonantPresets, filled, lastWords, markLive, mayAttach, otherMac, periodTotals,
   argsProblem, phoneName, presetAsked, presetNames, refusal, safeKey, someoneListens, speedAsked, statusNews, stepIsNew, tierAsked, toolCommandName, troubleOf,
   battleMs, stallOf, stallTimes, widgetBattles, widgetKey, widgetSummary, withoutAsked, powerSaid, commandWords, launchWords, senderWords,
 } from '../src/rules.ts';
@@ -662,4 +662,25 @@ test('the log says a command by its button and the few details that matter, and 
   assert.equal(senderWords('phone', 'mac'), 'a phone calling itself the Mac app');
   assert.equal(senderWords('phone', 'dk3j9x0a1'), 'the phone dk3j9');
   assert.equal(senderWords('phone', undefined), 'a phone');
+});
+
+test('a Dissonant run is ended at the wave asked for, and no other battle is', () => {
+  const run = { kind: 'dissonant' as const, tier: 6, dissonant: 'attack' as const, endWave: 5000 };
+  const asked = startAsked('start', run);
+  assert.ok(typeof asked !== 'string');
+  assert.equal(asked.endWave, 5000);
+  assert.deepEqual(captureArguments('/s', { ...asked, upgrades: null }).slice(3), ['--auto-start', '--tier', '6', '--dissonant', 'attack', '--end-at-wave', '5000']);
+  assert.match(launchWords({ ...asked, upgrades: null }), /^Dissonant Tier 6, no Attack, ends at wave 5,000, /);
+  assert.equal(commandWords('start', run), 'Start Dissonant Tier 6 next, ends at wave 5,000');
+  // Kept with a setup and a battle of the queue, and left out where it is said of a battle of another kind.
+  const setup = setupAsked({ id: 'a', name: 'Boost', start: run });
+  assert.ok(typeof setup !== 'string');
+  assert.equal(setup.start.endWave, 5000);
+  for (const kind of ['battle', 'tournament'] as const) {
+    const other = setupAsked({ id: 'a', name: 'Farm', start: { ...run, kind } });
+    assert.ok(typeof other !== 'string');
+    assert.equal(other.start.endWave, undefined);
+  }
+  for (const wave of [0, 1, 4999.5, 100_000, '5000']) assert.match(argsProblem({ ...run, endWave: wave }) ?? '', /sent as endWave is not of the kind/);
+  assert.equal(argsProblem({ endWave: null }), null);
 });

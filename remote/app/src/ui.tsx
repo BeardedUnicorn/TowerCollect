@@ -92,6 +92,39 @@ export function Setting({ label, hint, children }: { label: string; hint?: React
   );
 }
 
+/// A whole number typed in, taken as it is typed where it is one that may be, and put right as the field is left.
+/// Left empty it is none, where there may be none.
+export function NumberField({ value, label, onChange, min = 0, max, none, late, disabled }: {
+  value: number | null; label: string; onChange: (value: number | null) => void; min?: number; max?: number;
+  /// What an empty field stands for; without it a field left empty goes back to what it was.
+  none?: string;
+  /// Taken only as the field is left: what each figure typed on the way to it would do is not wanted.
+  late?: boolean;
+  disabled?: boolean;
+}) {
+  const shown = value === null ? '' : String(value);
+  const [typed, setTyped] = useState(shown);
+  useEffect(() => setTyped(shown), [shown]);
+  const numberOf = (words: string) => { const said = words.replace(/[,\s]/g, ''); return said === '' ? null : Number(said); };
+  const typing = (words: string) => {
+    setTyped(words);
+    const number = numberOf(words);
+    if (!late && number !== null && number !== value && Number.isInteger(number) && number >= min && number <= (max ?? number)) onChange(number);
+  };
+  const take = () => {
+    const number = numberOf(typed);
+    if (number === null ? none === undefined : !Number.isInteger(number)) return setTyped(shown);
+    const next = number === null ? null : Math.min(max ?? number, Math.max(min, number));
+    setTyped(next === null ? '' : String(next));
+    if (next !== value) onChange(next);
+    // A place is the row's own, which the move does not change: the field says it again. (Left saying the number
+    // typed, "1" in the third row, it moved whatever stood in that row to the top when it was next left; until
+    // 2026-12-27.)
+    if (late) setTyped(shown);
+  };
+  return <input className="number-field" inputMode="numeric" disabled={disabled} aria-label={label} placeholder={none} value={typed} onChange={(event) => typing(event.target.value)} onBlur={take} onKeyDown={(event) => { if (event.key === 'Enter') take(); else if (event.key === 'Escape') setTyped(shown); }} />;
+}
+
 /// Something kept closed until it is wanted: its name and what it stands at, and a tap opens it.
 /// What is in it is not drawn while it is closed. With `cards` it is a card of its own, and what
 /// is in it are cards under that one.

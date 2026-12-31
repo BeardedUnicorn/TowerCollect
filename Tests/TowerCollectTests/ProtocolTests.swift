@@ -312,6 +312,7 @@ let testFixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().d
             facts.upgradePresetPerks = [RemotePerks(preset: "Farm", ban: ["x1.80 Coins, but Tower Max Health -70%"], rank: ["Perk Wave Requirement -20.00%", "x1.15 All Coin Bonuses"])]
             (facts.workshopPreset, facts.workshopPresetNext, facts.workshopPresets) = ("Farm", "Dissonant", ["Farm", "Dissonant"])
             facts.startNext = true
+            (facts.dissonant, facts.endWave) = ("Attack", 5000)
             let at = Date(timeIntervalSince1970: 1_800_002_560)
             var said = Data()
             said += dashboardLine(RemoteHello(pid: 4242, mode: "capture", folder: "/runs/out/play320", version: "0.2.7", commit: "a5ced3c"))

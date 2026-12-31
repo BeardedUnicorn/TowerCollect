@@ -287,6 +287,12 @@ func waveTurned(newWave: (String, Double) -> Void) {
     let listWaits = recogniser.failure == nil && perkListDue()
     // How much this battle is filmed (Collection.swift): a lean one lets the wave by, but for its samples.
     decideCollection()
+    // The wave a Dissonant run is ended at (EndWave.swift): not let by, whatever else is on. The modal's title has to
+    // say it too, and the run's last STATS are filmed.
+    if endWaveDue(tile: home.tileWave) {
+        waveCycle(newWave: newWave)
+        return
+    }
     // A tournament's guard (DemonMode.swift): the modal stays closed until Demon Mode is tapped.
     if demonGuardLetsBy(tile: home.tileWave), let tile = home.tileWave {
         letLeanWaveBy(tile)

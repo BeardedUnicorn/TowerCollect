@@ -2,6 +2,11 @@ import { collectRows, doing } from '../collect';
 import { stillWaiting, useRemote } from '../remote';
 import { situation } from '../standing';
 import { Fold, Setting, Switch } from '../ui';
+import type { DissonantChoice } from '@towercollect/protocol';
+import { EndWave } from './EndWave';
+
+/// The tab of the run in hand, by the name the capture gives it (`DissonantTab.name`).
+const tabNamed: Record<string, DissonantChoice> = { Attack: 'attack', Defense: 'defense', Utility: 'utility', 'Ultimate Weapons': 'weapons' };
 
 /// What the run in hand buys by and does in the game, changed while it runs: beside the game's speed, on the Mac's
 /// dashboard and the phone's Live. It is of the battle in hand at once, and Start's own choices are left as they
@@ -33,8 +38,16 @@ export function RunDoes() {
   const count = (fit: number, all: number, word: string) => (all === 0 ? null : fit < all ? `${fit} of ${all} ${word}` : `${all} ${word}`);
   const counts = [count(banned, ban.length, 'banned'), count(ranked, rank.length, 'ranked')].filter(Boolean).join(', ');
   const waits = banned < ban.length || ranked < rank.length;
+  const changing = waiting('setEndWave', () => true);
   return (
     <>
+      {/* Of a Dissonant run alone: a farm is ended by the tower, and a tournament is the player's. */}
+      {status.dissonant && !status.tournament && (
+        <EndWave
+          wave={status.endWave ?? null} at={status.wave} late tier={status.tier} tab={tabNamed[status.dissonant] ?? 'keep'} account={data.catalog?.account}
+          disabled={!now.driving || changing} hint={!now.driving ? fixed : changing ? 'changing…' : undefined} onChange={(endWave) => actions.send('setEndWave', endWave === null ? {} : { endWave })}
+        />
+      )}
       <Fold label="Upgrades" hint={why ? why[0].toUpperCase() + why.slice(1) : undefined} value={says && status.buying === false ? 'buying is off' : status.upgradePreset ?? 'auto'}>
         <p className="note">What the current battle buys, from now on. "auto" follows the card preset.</p>
         <ul className="choices upgrades">

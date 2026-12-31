@@ -1,16 +1,17 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { maxTicketGems, type RemoteStatus, type RunSummary, nextTournamentOpening, tournamentOpenSince, type CommandArgs, type DissonantChoice, type StartWhen, type TournamentStanding } from '@towercollect/protocol';
+import { dissonantTopWave, highestEndWave, lowestEndWave, maxTicketGems, type RemoteStatus, type RunSummary, nextTournamentOpening, tournamentOpenSince, type CommandArgs, type DissonantChoice, type StartWhen, type TournamentStanding } from '@towercollect/protocol';
 import type { AccountLeague } from '@towercollect/protocol/account';
 import { leagueOf, movesIn, outcomeOf } from '@towercollect/protocol/stakes';
 import { count, duration, figure, speedText } from '../blocks/format';
 import { fastestAtStart } from '../speed';
-import { battleOf, mostQueued, type QueueEntry, type SetupStart, type StartSetup } from '@towercollect/protocol/plans';
+import { battleOf, endsAt, mostQueued, type QueueEntry, type SetupStart, type StartSetup } from '@towercollect/protocol/plans';
 import { collectRows, doing, keepUpgradePreset, keepWithout, keptEvent, readUpgradePreset, readWithout } from '../collect';
 import { DissonantWorth } from '../account';
 import { planId, plansOf } from '../plans';
 import { stillWaiting, useRemote } from '../remote';
 import { restartQueued, situation, unreachable } from '../standing';
 import { ConfirmButton, Fold, HexBadge, Notice, Pill, Segmented, Setting, Stepper, Switch } from '../ui';
+import { EndWave } from './EndWave';
 import { Presets, presetsInUse, type Wanted } from './Presets';
 import { Queue } from './Queue';
 import { Setups } from './Setups';
@@ -43,6 +44,9 @@ const ticketKey = 'towercollect.ticketGems';
 const lastTierKey = 'towercollect.startTier';
 const restartKey = 'towercollect.startAutoRestart';
 const speedKey = 'towercollect.startSpeed';
+/// The wave a Dissonant run is ended at, and whether one is: off until it is first asked for.
+const endWaveKey = 'towercollect.startEndWave';
+const endsKey = 'towercollect.startEndsAtWave';
 function keptNumber(key: string, least: number, most: number): number | null {
   const kept = localStorage.getItem(key);
   const said = Number(kept);
@@ -231,6 +235,16 @@ export function Start({ onStarted, roomy = false, expect }: {
   // The tab a Dissonant run goes without: as it was last chosen here.
   const [dissonant, setDissonant] = useState<DissonantChoice>(() => (localStorage.getItem(kindKey) as DissonantChoice | null) || 'keep');
   const chooseTab = (tab: DissonantChoice) => { setDissonant(tab); localStorage.setItem(kindKey, tab); };
+  // The wave it is ended at, or none: as it was last chosen here too, and the wave is kept while it is off.
+  const [endWave, setEndWaveState] = useState<number | null>(() => (keptSwitch(endsKey) ? keptNumber(endWaveKey, lowestEndWave, highestEndWave) : null));
+  const setEndWave = (wave: number | null) => {
+    setEndWaveState(wave);
+    localStorage.setItem(endsKey, wave === null ? '0' : '1');
+    if (wave !== null) localStorage.setItem(endWaveKey, String(wave));
+  };
+  // (Turned on again, it stands at the wave it stood at.)
+  const chooseEndWave = (wave: number | null) => setEndWave(wave !== null && endWave === null ? keptNumber(endWaveKey, lowestEndWave, highestEndWave) ?? dissonantTopWave : wave);
+  const ends = kind === 'dissonant' && endWave !== null ? { endWave } : {};
   // The presets chosen below, or by a setup. Nothing is sent for a choice: it is set in the game before the battle
   // described here, and the battle in hand goes on as it is (since 2026-12-23).
   const [wanted, setWantedState] = useState<Wanted>(keptWanted);
@@ -297,7 +311,7 @@ export function Start({ onStarted, roomy = false, expect }: {
   const start = () => {
     actions.send('start', kind === 'tournament'
       ? { kind, when, on: restarts, speed, ...(ticketGems > 0 ? { ticketGems } : {}), ...collect, ...byPresets(), ...switches, ...firstSet }
-      : { kind, tier, when, on: restarts, speed, ...(kind === 'dissonant' ? { dissonant } : {}), ...collect, ...byPresets(), ...switches, ...firstSet });
+      : { kind, tier, when, on: restarts, speed, ...(kind === 'dissonant' ? { dissonant } : {}), ...ends, ...collect, ...byPresets(), ...switches, ...firstSet });
     setWanted({});
     onStarted?.();
   };
@@ -324,6 +338,7 @@ export function Start({ onStarted, roomy = false, expect }: {
   const cardsIn = own?.cards?.in ?? named.cards;
   const summary = [
     kind === 'tournament' ? 'The tournament' : `${kind === 'dissonant' ? 'Dissonant ' : ''}Tier ${tier}`,
+    ends.endWave !== undefined ? endsAt(ends.endWave) : null,
     byKind ? 'cards for the tab' : cardsIn ? `${cardsIn} cards` : null,
     speedText(speed),
     queueing ? null : restarts ? 'auto-restart' : 'one battle',
@@ -334,7 +349,7 @@ export function Start({ onStarted, roomy = false, expect }: {
 
   // All the screen stands at, as a setup keeps it and the queue takes it.
   const stands: SetupStart = {
-    kind, ...(kind !== 'tournament' ? { tier } : ticketGems > 0 ? { ticketGems } : {}), ...(kind === 'dissonant' ? { dissonant } : {}),
+    kind, ...(kind !== 'tournament' ? { tier } : ticketGems > 0 ? { ticketGems } : {}), ...(kind === 'dissonant' ? { dissonant } : {}), ...ends,
     ...(named.cards ? { cards: named.cards } : {}), ...(named.workshop ? { workshop: named.workshop } : {}),
     upgrades: chosen, speed, on: autoRestart, collect: everyWave ? 'full' : 'auto', without: readWithout(),
   };
@@ -345,6 +360,8 @@ export function Start({ onStarted, roomy = false, expect }: {
     setKind(said.kind);
     if (said.tier != null) pick(said.tier);
     if (said.dissonant) chooseTab(said.dissonant);
+    // (One kept with no end wave has none: it is not given the one last chosen here.)
+    if (said.kind === 'dissonant') setEndWave(said.endWave ?? null);
     if (said.kind === 'tournament') setTicketGems(said.ticketGems ?? 0);
     if (said.speed != null) setSpeed(said.speed);
     if (said.on != null) setAutoRestart(said.on);
@@ -439,6 +456,7 @@ export function Start({ onStarted, roomy = false, expect }: {
               ))}
             </div>
             <DissonantWorth account={catalog?.account} tier={tier} tab={dissonant} />
+            <EndWave wave={endWave} onChange={chooseEndWave} account={catalog?.account} tier={tier} tab={dissonant} />
             {forKinds && (
               <p className="note under">{own
                 ? <>Upgrades: {upgrades}.{own.cards && <> Cards: {own.cards.in} is set first to {own.cards.equip.join(', ')} (as many as there are slots).</>}</>

@@ -791,6 +791,26 @@ final class MadeUpRuns {
         #expect(runName("out/play320") == "play320" && runName("") == "this run")
     }
 
+    /// The wave the battle in hand was to end at is found by a start after a crash, and not one of a battle since over.
+    @Test func theWaveARunWasToEndAtIsReadBackForTheBattleItWasSetFor() {
+        func left(_ folders: [[(Int, String, String)]]) -> EndWaveBefore? {
+            let runs = MadeUpRuns()
+            var before: String? = nil
+            for (index, events) in folders.enumerated() {
+                before = runs.folder(at: 36000 + index * 100, waves: [5], events: events.map { runs.event($0.0, $0.1, $0.2) }, run: before.map { ["continues": $0] } ?? [:])
+            }
+            return doneBefore("\(runs.root)/\(MadeUpRuns.stamp(36200))")?.endWave
+        }
+        let started = [(36001, "battleStarted", #""by":"Dissonant Run""#), (36002, "endWaveSet", #""by":"start","endWave":5000"#), (36003, "gems", #""title":"Tier6-Wave812""#)]
+        #expect(left([started]) == EndWaveBefore(wave: 5000, tier: 6, reached: 812))
+        #expect(left([started, [(36101, "gems", #""title":"Tier6-Wave900""#)]]) == EndWaveBefore(wave: 5000, tier: 6, reached: 900))
+        #expect(left([started + [(36004, "endWaveSet", #""by":"remote","endWave":4000"#)]]) == EndWaveBefore(wave: 4000, tier: 6, reached: 812))
+        #expect(left([started + [(36004, "endWaveSet", #""by":"remote","endWave":null"#)]]) == nil)
+        #expect(left([started + [(36004, "battleEnded", #""by":"GAME STATS""#)]]) == nil)
+        #expect(left([started, [(36101, "battleStarted", #""by":"BATTLE""#)]]) == nil)
+        #expect(left([started + [(36004, "endWaveNotDone", #""endWave":5000"#)]]) == nil)
+    }
+
     /// A start by ./capture after a crash reads what the run it carries on had done: from the
     /// folder before it, and the folders that one carried on.
     @Test func whatTheRunBeforeHadDoneIsReadBackThroughItsFolders() {

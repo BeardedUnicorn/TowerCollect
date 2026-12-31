@@ -456,13 +456,13 @@ test('every start is one command to the tool: the battle asked for, after the ba
   const { agent, tap, socketFile } = await anAgent();
   const tool = await aTool(socketFile, 'capture');
   await tap('start', { kind: 'battle', tier: 9, on: true });
-  await tap('start', { kind: 'dissonant', tier: 7, dissonant: 'utility', when: 'now', speed: 6 });
+  await tap('start', { kind: 'dissonant', tier: 7, dissonant: 'utility', endWave: 5000, when: 'now', speed: 6 });
   await tap('startMonitor', {});
   await pause(20);
   const starts = tool.heard.filter((each) => each.name === 'start').map((each) => each.args);
   assert.deepEqual(starts, [
     { kind: 'battle', when: 'next', on: true, tier: 9 },
-    { kind: 'dissonant', when: 'now', on: false, tier: 7, speed: 6, dissonant: 'utility' },
+    { kind: 'dissonant', when: 'now', on: false, tier: 7, speed: 6, dissonant: 'utility', endWave: 5000 },
     { kind: 'inHand', when: 'next', on: false },
   ]);
   await agent.leave();

@@ -1216,7 +1216,7 @@ func restartBattle() -> Bool {
             // says it: a Dissonant run ended for the tournament is made again, one played out is not.)
             if driver.nextTier == nil, let farm = driver.farmAfterTournament {
                 driver.nextTier = farm.tier
-                options.dissonant = farm.dissonant
+                options.ask(dissonant: farm.dissonant, endWave: farm.endWave)
             }
             driver.farmAfterTournament = nil
         }
@@ -1366,6 +1366,7 @@ func findTheWayBack() -> String? {
         }
         var said = gameStats(seen.words)
         if said["tournament"] == nil, let league = driver.tournament.tier { said["tournament"] = league }
+        if let set = driver.endedForWave { said["endWave"] = set }
         recordEvent("battleEnded", said.merging(["by": box.rawValue]) { first, _ in first })
         // The box's PERKS button lists every perk the battle took (--perk-list). A tournament has none.
         if options.perkList, !driver.perks.listGivenUp, !driver.tournament.isTournament, recogniser.failure == nil { readPerksAtEnd(seen) }
@@ -1404,7 +1405,7 @@ func findTheWayBack() -> String? {
         driver.menuLooks += 1
         guard driver.menuLooks >= 2 else { return nil }
         keepPicture(seen.image, to: "\(outDir)/\(endedFile())")
-        recordEvent("battleEnded", ["by": "main menu"])
+        recordEvent("battleEnded", ["by": "main menu"].merging(driver.endedForWave.map { ["endWave": $0] } ?? [:]) { first, _ in first } as [String: Any])
         keepExport(.end)
         return "the game is back at its main menu"
     case .unknown, .unreadable, .home:

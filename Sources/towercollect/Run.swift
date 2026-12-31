@@ -419,7 +419,7 @@ func runStats() -> Never {
     if driver.upgrades != nil { print("  " + paint("upgrades", .dim) + "   when the cash buys a level of the preset (\(options.upgradeEvery) waves apart at least), the game is paused and they are bought at x1") }
     /// A new wave's trip begins; the trip that ended is finished once the film has its count.
     func newWave(_ key: String, away: Double) {
-        let before = driver.wave
+        let before = driver.wave, beforeTier = titleTierWave(lastPanelKey).tier
         // A lower wave is a new battle: the last one's tower stats are written while the title is
         // still its own (`startNextTrip` moves it to the new battle's).
         if let before = before, let wave = titleWave(key), wave < before { writeTowerStats(why: "battle end") }
@@ -431,7 +431,11 @@ func runStats() -> Never {
         // kept, as for one the tool started (on 2026-12-06 one went on as the battle before it).
         if let before = before, let wave = driver.wave, wave < before {
             driver.battles += 1
+            // (Far into a battle it may be a title misread lower: the wave it is to end at is kept for the next title
+            // to settle. Let go at once, a run would have gone on past it for one bad reading.)
+            let endWave = wave > 10 ? driver.endWave : nil
             battleCounted()
+            driver.endWaveBefore = endWave.map { EndWaveBefore(wave: $0, tier: beforeTier, reached: before, key: lastPanelKey) }
             // Before the new battle's export is read: it says the new battle's cards (as in
             // `restartBattle`). Reset after it, the cards it said were lost until the next rewrite.
             // (Slowed for the last battle's watch, the game still goes at x1: set from home.)
@@ -493,7 +497,7 @@ func runStats() -> Never {
                 driver.farmAfterTournament = nil
                 print(timePrefix(stamp()) + paint("The tournament battle has ended: \(why). Back to the farm" + (farm.tier.map { " on Tier \($0)" } ?? "") + ".", .bold, .cyan))
                 driver.nextTier = farm.tier
-                options.dissonant = farm.dissonant
+                options.ask(dissonant: farm.dissonant, endWave: farm.endWave)
                 // (Its tier not known, BATTLE is tapped on the tier the main menu is on.)
                 options.autoStart = true
                 if closeTournamentBox(), restartBattle() {
@@ -600,9 +604,10 @@ func runStats() -> Never {
             case .turned:
                 lost = 0
                 waveTurned { key, away in newWave(key, away: away) }
+                endAtWaveIfReached()
             case .turn:
                 lost = 0
-                homeDuties()
+                if !endAtWaveIfReached() { homeDuties() }
             case .lost:
                 lost += 1
                 if lostTheScreen() { ended = true }
@@ -1261,7 +1266,10 @@ func runMain() -> Never {
     // done a second time (Options.swift).
     if let again = environment["TOWER_CAPTURE_RELAUNCH"].flatMap({ Int($0) }), again > 0 {
         let asked = options
-        options = optionsOnRelaunch(asked, done: doneBefore(outDir))
+        let done = doneBefore(outDir)
+        options = optionsOnRelaunch(asked, done: done)
+        // (Whether the battle found is the one it was set for, its first title says: `settleEndWave`.)
+        driver.endWaveBefore = done?.endWave
         if asked.tournament, !options.tournament {
             print(warning("The capture was started again: no tournament is entered and no ticket is bought a second time. The battle the game is in is recorded."))
         }

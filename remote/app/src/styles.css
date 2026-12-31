@@ -624,6 +624,15 @@ button.setting { width: 100%; text-align: left; }
 .goal-bar small { color: var(--text-2); font-size: var(--fs-1); font-variant-numeric: tabular-nums; }
 .goal-bar small b { color: var(--text); }
 .labs h4 { font: var(--t-label); letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-2); }
+.number-field { width: 76px; height: 32px; padding: 0 10px; font: 500 var(--fs-2) var(--ui); font-variant-numeric: tabular-nums; color: var(--text); background: var(--canvas); border: 1px solid var(--line-2); border-radius: var(--r-s); }
+.number-field::placeholder { color: var(--text-3); }
+.number-field:disabled { opacity: 0.4; }
+/* The wave a Dissonant run is ended at: typed, or one of those offered. */
+.end-wave { padding-top: var(--s-2); }
+.end-wave-pick { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); padding-top: var(--s-1); }
+.end-wave-pick .number-field { width: 88px; height: 36px; font-size: var(--fs-3); }
+.end-wave-pick .chip { font-variant-numeric: tabular-nums; }
+.mac-app .end-wave-pick .number-field { height: 28px; font-size: var(--fs-2); }
 .dissonant-worth li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--s-3); padding: 3px 0; font-size: var(--fs-2); font-variant-numeric: tabular-nums; }
 .dissonant-worth li > span { min-width: 92px; color: var(--text-2); }
 .dissonant-worth li small { color: var(--text-2); font-size: var(--fs-1); }

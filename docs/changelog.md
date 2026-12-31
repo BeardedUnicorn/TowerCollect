@@ -6,6 +6,12 @@ until then is moved here, in the words it had there, under the page and the head
 under. A note that says how to read a file an older run left (a column or an event no longer
 written) stays in `files.md`, beside the file.
 
+## 2026-12-30
+
+- **[driving.md](driving.md), "Starting battles"** (a Dissonant run ended at a wave)**.** Until 2026-12-30 a Dissonant run went on until the
+  tower fell or somebody pressed End battle, which also stops the capture. On 2026-12-19 the run without Attack on Tier 6 went on to
+  wave 5,624, though its boost stops growing at 5,000.
+
 ## 2026-12-28
 
 - **[remote.md](remote.md), "What the app does"** (Live)**.** Until 2026-12-28 the phone said "The agent on the Mac is not running. Open

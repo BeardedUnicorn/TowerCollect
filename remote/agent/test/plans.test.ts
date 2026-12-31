@@ -157,6 +157,17 @@ test('a battle that began on the entry\'s tier, or says none, takes the entry', 
   }
 });
 
+test('a Dissonant run of the queue is handed over with the wave it is ended at', async () => {
+  const { agent, tap, socketFile } = await anAgent(undefined, { queueSettleMs: 0 });
+  const tool = await aTool(socketFile, 'capture');
+  answering(tool);
+  await tool.say(running());
+  await tap('queueAdd', { setup: { id: 'a', name: '', start: { kind: 'dissonant', tier: 6, dissonant: 'attack', endWave: 5000 } } });
+  await pause(120);
+  assert.deepEqual(asked(tool, 'start'), [{ kind: 'dissonant', when: 'next', tier: 6, dissonant: 'attack', endWave: 5000, upgrades: 'auto' }]);
+  await agent.leave();
+});
+
 test('an entry of the queue never ends a battle: each is asked for after the one in hand, and the next once it has started', async () => {
   const { agent, store, tap, socketFile } = await anAgent(undefined, { queueSettleMs: 0 });
   const tool = await aTool(socketFile, 'capture');

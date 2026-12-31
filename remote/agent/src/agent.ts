@@ -1693,7 +1693,7 @@ export class Agent {
               if (this.ours) this.presetWanted = upgrades;
             }
           }
-          const { kind, tier, when, autoRestart, speed, dissonant, ticketGems } = asked;
+          const { kind, tier, when, autoRestart, speed, dissonant, endWave, ticketGems } = asked;
           // (The battle in hand, recorded as it stands, is the one the preset is for: it is told at once.)
           if (kind === 'inHand' && upgrades !== undefined) this.sendPreset(tool, upgrades);
           // What Start shows of gems, Demon Mode and buying goes with the start, and is switched here, now that the
@@ -1715,7 +1715,7 @@ export class Agent {
             tool.send({ type: 'cmd', name: 'setCollection', args: { name: collect } });
           }
           return this.toTool(tool, id, 'start', {
-            kind, when, on: autoRestart, ...(tier !== null ? { tier } : {}), ...(speed !== null ? { speed } : {}), ...(dissonant ? { dissonant } : {}),
+            kind, when, on: autoRestart, ...(tier !== null ? { tier } : {}), ...(speed !== null ? { speed } : {}), ...(dissonant ? { dissonant } : {}), ...(endWave ? { endWave } : {}),
             ...(ticketGems ? { ticketGems } : {}), ...(upgrades !== undefined && kind !== 'inHand' ? { upgrades } : {}),
           });
         }

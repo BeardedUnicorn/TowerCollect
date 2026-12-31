@@ -205,6 +205,20 @@ after it, by HOME and the main menu, with the card preset there was before it. O
 tournament (`--start-when now`) was not played out, and is made again after the tournament. If a new battle's set-up cannot
 be done (the speed control cannot be found, say) the run ends with a message, as at the start.
 
+**A Dissonant run ended at a wave** (since 2026-12-30, `EndWave.swift`). `--end-at-wave 5000` with `--dissonant`, or End at
+a wave on Start, ends that run once it reaches the wave, as End battle ends a battle: the boost goes by the best wave
+reached and stops growing at wave 5,000, so a run that has what it was made for only takes the farm's hours. Nothing is lost by
+it: the runs ended by hand on 2026-12-19 stood in the game's next export at exactly the wave their end boxes said (5,624
+and 118). What comes after is as if the tower had fallen: the battle asked for after it, or with auto-restart usual battles
+on the tier, or the capture stops at the main menu.
+Two readings must say the wave, the Tier / Wave tile's and the modal's own title, since a battle ended on a misread wave
+cannot be had back; at the end wave or past it, as Wave Skip passes waves over, so the run may end a wave or two later. From
+the end wave on no wave is let by unfilmed until the battle has ended. One that does not end is tried on three waves, and then
+goes on, with an `endWaveNotDone` event the apps are told. The wave is changed or taken off while the run is on (`setEndWave`:
+[remote.md](remote.md)). It is of that run alone: a farm after it has none, a run cut short for a tournament is made again with
+it, and a start after a crash takes it up only where the battle found is on the same tier and no earlier than it was last
+seen. No other battle is ended at a wave. As of 2026-12-30 it has been tried on a scripted game, and not yet on the real one.
+
 **What is not a battle's end** (since 2026-12-16). The box that asks how to leave the battle (EXIT BATTLE, END
 ROUND), met open, is left for a minute in case the player opened it, then closed, and the battle goes on. A
 main menu that says RESUME BATTLE has the battle in hand still: it is waited for ten minutes, and then the

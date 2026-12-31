@@ -796,6 +796,8 @@ struct DoneBefore: Equatable {
     var tournamentEntered = false
     /// A Dissonant run had been started: it is in hand, or over, and is not made again.
     var dissonantStarted = false
+    /// The wave the battle last known of was to be ended at (EndWave.swift).
+    var endWave: EndWaveBefore? = nil
 }
 
 /// What the run `folder` carries on had done: read from the events of the folder before it, and
@@ -805,7 +807,14 @@ func doneBefore(_ folder: String, now: Date = Date()) -> DoneBefore? {
     guard var before = folderCarriedOn(by: folder, now: now) else { return nil }
     let root = ((folder as NSString).standardizingPath as NSString).deletingLastPathComponent
     var done = DoneBefore()
+    // (From the newest folder back to the first that says anything of an end wave or of a battle's beginning or end.)
+    var last: (tier: Int?, wave: Int?) = (nil, nil), endWaveKnown = false
     for _ in 0..<100 {
+        if !endWaveKnown {
+            let found = endWaveLeft(in: "\(root)/\(before)/events.jsonl")
+            if last.wave == nil { last = found.last }
+            if found.said { (done.endWave, endWaveKnown) = (found.wave.map { EndWaveBefore(wave: $0, tier: last.tier, reached: last.wave) }, true) }
+        }
         for event in jsonLines("\(root)/\(before)/events.jsonl", having: ["\"battleStarted\"", "\"tournamentEntry\""]) {
             switch event["kind"] as? String {
             case "battleStarted":
@@ -826,6 +835,24 @@ func doneBefore(_ folder: String, now: Date = Date()) -> DoneBefore? {
         before = earlier
     }
     return done
+}
+
+/// What a folder's events leave of an end wave: whether they say anything of one, or of a battle that began or ended;
+/// the wave set for the battle they end in, if any; and the last title since.
+private func endWaveLeft(in path: String) -> (said: Bool, wave: Int?, last: (tier: Int?, wave: Int?)) {
+    var said = false, wave: Int? = nil, last: (tier: Int?, wave: Int?) = (nil, nil)
+    for event in jsonLines(path, having: ["\"title\"", "\"endWaveSet\"", "\"endWaveNotDone\"", "\"battleStarted\"", "\"battleEnded\""]) {
+        switch event["kind"] as? String {
+        case "endWaveSet": (said, wave) = (true, (event["endWave"] as? NSNumber)?.intValue)
+        case "battleStarted", "battleEnded": (said, wave, last) = (true, nil, (nil, nil))
+        case "endWaveNotDone": (said, wave) = (true, nil)
+        default: break
+        }
+        guard let kind = event["kind"] as? String, kind != "battleStarted", kind != "battleEnded" else { continue }
+        let title = titleTierWave(event["title"] as? String)
+        if title.wave != nil { last = title }
+    }
+    return (said, wave, last)
 }
 
 /// When the run `folder` is of began: the start of the first of the folders it carries on, by its name. The

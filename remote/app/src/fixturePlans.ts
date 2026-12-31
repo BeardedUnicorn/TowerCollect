@@ -9,13 +9,14 @@ export const somePlans: PlansSaid = {
   setups: [
     { id: 'night', name: 'Night farm', start: { kind: 'battle', tier: 7, cards: 'Farming', workshop: 'Farm', upgrades: 'auto', speed: 5, on: true, collect: 'auto', without: [] } },
     { id: 'push', name: 'Milestone push', start: { kind: 'battle', tier: 9, cards: 'Tournament', upgrades: 'Farming', speed: 5, on: false, collect: 'full', without: [] } },
+    { id: 'boost', name: 'Attack boost', start: { kind: 'dissonant', tier: 7, dissonant: 'attack', endWave: 5000, upgrades: 'auto', speed: 5, on: true, collect: 'auto', without: [] } },
     { id: 'cup', name: 'Free ticket', start: { kind: 'tournament', cards: 'Tournament', upgrades: 'auto', speed: 5, on: true } },
   ],
   queue: {
     entries: [
       { id: 'q1', start: { kind: 'battle', tier: 9, cards: 'Tournament', speed: 5 } },
       { id: 'q2', start: { kind: 'tournament', cards: 'Tournament' } },
-      { id: 'q3', start: { kind: 'dissonant', tier: 7, dissonant: 'utility', speed: 5 } },
+      { id: 'q3', start: { kind: 'dissonant', tier: 7, dissonant: 'utility', endWave: 5000, speed: 5 } },
     ],
     next: 'q1', waiting: null,
   },

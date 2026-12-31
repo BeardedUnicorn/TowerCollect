@@ -21,7 +21,7 @@ export interface Toast {
 }
 
 const names: Record<CommandType, string> = {
-  pause: 'Pause', resume: 'Resume', stopTool: 'Stop capture', endBattle: 'End battle', setSpeed: 'Game speed',
+  pause: 'Pause', resume: 'Resume', stopTool: 'Stop capture', endBattle: 'End battle', setEndWave: 'End at a wave', setSpeed: 'Game speed',
   setAutoRestart: 'Auto-restart', setUpgradePreset: 'Upgrade preset', setCardPreset: 'Card preset', setWorkshopPreset: 'Workshop preset', setCollect: 'Switch', start: 'Start', startRun: 'Start run', startMonitor: 'Start monitoring',
   refreshHistory: 'Refresh history', setPhoneLink: 'Phone link', setCollection: 'Collection',
   saveSetup: 'Save the setup', removeSetup: 'Delete the setup', queueAdd: 'Add to queue', queueEdit: 'Change in the queue', queueMove: 'Move in the queue', queueRemove: 'Take out of the queue', queueGo: 'Continue the queue',
@@ -33,6 +33,7 @@ export function describe(command: SentCommand): string {
   const args = command.args ?? {};
   switch (command.type) {
     case 'setSpeed': return `${names.setSpeed} ${args.speed != null ? speedText(args.speed) : ''}`.trim();
+    case 'setEndWave': return args.endWave != null ? `End at wave ${args.endWave.toLocaleString('en-US')}` : `${names.setEndWave} off`;
     case 'setAutoRestart': return `${names.setAutoRestart} ${args.on ? 'on' : 'off'}`;
     case 'setCollect': return `${collectRows.find((row) => row.id === args.what)?.name ?? names.setCollect} ${args.on ? 'on' : 'off'}`;
     case 'setUpgradePreset': case 'setCardPreset': case 'setWorkshopPreset': return `${names[command.type]}: ${args.name}`;

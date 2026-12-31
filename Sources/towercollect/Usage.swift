@@ -180,6 +180,10 @@ any app. docs/driving.md has the whole of it.
                          HOME and the main menu, not RETRY. The cards are set first, when the
                          upgrade preset for that tab says which ("cards"), and the battle after
                          that is not Dissonant goes back to the card preset before.
+  --end-at-wave <n>      With --dissonant: that run is ended once it reaches wave <n>, as End battle
+                         ends one. What comes after it is as if the tower had fallen: the battle
+                         asked for after it, or with --auto-restart usual battles, or else the
+                         capture stops at the main menu. Its boost stops growing at wave 5000.
   --tournament           With --auto-start: the battle started is a tournament's, entered from
                          the main menu's trophy with a ticket in hand, or the free extra
                          one the game offers by a play button. Not with --tier or

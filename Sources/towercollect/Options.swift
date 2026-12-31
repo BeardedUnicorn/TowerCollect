@@ -107,6 +107,15 @@ struct Options: Sendable {
     /// --dissonant: battles the tool starts from the main menu are Dissonant runs. "keep" leaves
     /// the disabled tab as the game has it; else the tab to disable (`DissonantTab`).
     var dissonant: String? = nil
+    /// --end-at-wave: the wave that Dissonant run is ended at (EndWave.swift). Written only with `dissonant`
+    /// (`ask`), so that no other battle is given it.
+    var endWave: Int? = nil
+    /// The kind of battle to start next: a Dissonant run without this tab, ended at `endWave` where there is one,
+    /// or with nil a usual battle.
+    mutating func ask(dissonant tab: String?, endWave wave: Int? = nil) {
+        dissonant = tab
+        endWave = tab == nil ? nil : wave
+    }
     /// --keep-speed: the speed the game is found at is the speed the run keeps, not --speed's.
     var keepSpeed = false
     /// --start-when: with --auto-start and a battle already in hand at the start, "next" (the
@@ -396,6 +405,9 @@ func parseOptions(_ arguments: [String]) throws -> Options {
                 args.removeFirst()
                 options.dissonant = said == "none" ? "keep" : said
             }
+        case "--end-at-wave":
+            guard let wave = Int(try value(flag)), endWaves.contains(wave) else { throw OptionError("--end-at-wave takes a wave from \(endWaves.lowerBound) to \(endWaves.upperBound)") }
+            options.endWave = wave
         case "--keep-speed": options.keepSpeed = true
         case "--tournament": options.tournament = true
         case "--observe": options.observe = true
@@ -529,6 +541,7 @@ func parseOptions(_ arguments: [String]) throws -> Options {
     if given.contains("--foreground-clicks"), !options.stats, !options.statsSurvey, !options.upgradesProbe, !options.perksProbe, !options.infoSurvey, !options.workshopSurvey, options.cardsProbe == nil, options.cardSwapOnce == nil { throw OptionError("--foreground-clicks does not go with \(notDriving)") }
     // The tier is picked on the main menu, which only --auto-start works.
     if options.dissonant != nil, !options.autoStart { throw OptionError("--dissonant goes with --auto-start: the Dissonant run is started from the main menu") }
+    if options.endWave != nil, options.dissonant == nil { throw OptionError("--end-at-wave goes with --dissonant: only a Dissonant run is ended at a wave") }
     if options.tier != nil, !options.autoStart { throw OptionError("--tier goes with --auto-start: the tier is picked on the main menu before BATTLE is clicked") }
     if given.contains("--start-when"), !options.autoStart { throw OptionError("--start-when goes with --auto-start: it says when the battle asked for is started") }
     if options.tournament, !options.autoStart { throw OptionError("--tournament goes with --auto-start: the tournament is entered from the main menu") }
@@ -569,7 +582,8 @@ func parseOptions(_ arguments: [String]) throws -> Options {
 ///     is in hand or over (`askedBattleDone`): a battle found in hand has none queued after it.
 ///     (Not known: it is queued after the battle in hand, as a first start would.)
 ///   - a Dissonant run is made once (since 2026-12-17). One the run had started is in hand, or over:
-///     with auto-restart on, usual battles come after it.
+///     with auto-restart on, usual battles come after it. The wave it was to end at goes with it: that of
+///     the battle in hand is read from the run's events (`doneBefore`).
 func optionsOnRelaunch(_ given: Options, done: DoneBefore?) -> Options {
     var options = given
     options.startWhen = "next"
@@ -580,6 +594,6 @@ func optionsOnRelaunch(_ given: Options, done: DoneBefore?) -> Options {
     }
     options.askedBattleDone = done?.battleStarted ?? false
     options.tournamentEnteredBefore = done?.tournamentEntered ?? false
-    if done?.dissonantStarted == true { options.dissonant = nil }
+    if done?.dissonantStarted == true { options.ask(dissonant: nil) }
     return options
 }

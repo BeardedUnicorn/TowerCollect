@@ -38,5 +38,7 @@ export const planId = () => Date.now().toString(36) + Math.random().toString(36)
 /// Whether what Start stands at is what a setup says: each thing the setup names, and no more.
 export function standsAt(setup: SetupStart, now: SetupStart): boolean {
   const plain = (value: unknown) => JSON.stringify(Array.isArray(value) ? [...value].sort() : value ?? null);
+  // (An end wave is said only where there is one: a setup that names none is not what stands here with one set.)
+  if ((setup.endWave ?? null) !== (now.endWave ?? null)) return false;
   return (Object.keys(setup) as Array<keyof SetupStart>).every((key) => plain(setup[key]) === plain(now[key]));
 }

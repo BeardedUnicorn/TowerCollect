@@ -81,13 +81,13 @@ test('an alert has the news for its title, with no "TowerCollect:" before it, an
 test('a capture that is started is said in the words of the controls, and never by its arguments', () => {
   const starts = [
     launchWords({ kind: 'battle', tier: 1, autoRestart: true, speed: null, when: 'next' }),
-    launchWords({ kind: 'dissonant', tier: 7, dissonant: 'utility', autoRestart: false, speed: 4.5, when: 'now', upgrades: 'Dissonant', without: ['gems'], collect: 'full' }),
+    launchWords({ kind: 'dissonant', tier: 7, dissonant: 'utility', endWave: 5000, autoRestart: false, speed: 4.5, when: 'now', upgrades: 'Dissonant', without: ['gems'], collect: 'full' }),
     launchWords({ kind: 'tournament', tier: null, autoRestart: false, speed: null, ticketGems: 50, when: 'next' }),
     launchWords({ kind: 'inHand', tier: null, autoRestart: true, speed: null, without: ['upgrades'], upgrades: 'Farm' }),
   ];
   assert.deepEqual(starts, [
     'Tier 1, Auto-restart on',
-    'Dissonant Tier 7, no Utility, ending the current battle first, Auto-restart off, Game speed x4.5, upgrade preset Dissonant, Gems off, Every wave on',
+    'Dissonant Tier 7, no Utility, ends at wave 5,000, ending the current battle first, Auto-restart off, Game speed x4.5, upgrade preset Dissonant, Gems off, Every wave on',
     'Tournament, a ticket for up to 50 gems, Auto-restart off',
     'the current battle, as it stands, Auto-restart on, Upgrade buying off',
   ]);
@@ -100,6 +100,7 @@ test('a command is said in the words of its button, and whatever was sent with i
     commandWords('pause'), commandWords('resume'), commandWords('stopTool'), commandWords('endBattle', { x: 1 }), commandWords('setSpeed', { speed: 4.5 }),
     commandWords('setAutoRestart', { on: true }), commandWords('setUpgradePreset', { name: 'Farm' }), commandWords('setCardPreset', { name: 'Tournament' }), commandWords('setWorkshopPreset', { name: 'Dissonant' }),
     commandWords('setCollect', { what: 'demon', on: false }), commandWords('setCollection', { name: 'full' }), commandWords('startMonitor'), commandWords('startRun', { tier: 7, dissonant: 'keep' }),
+    commandWords('setEndWave', { endWave: 5000 }), commandWords('setEndWave'), commandWords('start', { kind: 'dissonant', tier: 7, endWave: 5000 }),
     commandWords('start', { kind: 'battle', tier: 9, when: 'now' }), commandWords('start', { kind: 'tournament', ticketGems: 50 }), commandWords('start', { kind: 'inHand' }),
     commandWords('refreshHistory'), commandWords('setPhoneLink', { on: true }), commandWords('saveSetup', { setup }), commandWords('removeSetup', { id: 'a' }),
     commandWords('queueAdd', { setup, to: 0 }), commandWords('queueEdit', { setup }), commandWords('queueMove', { id: 'a', to: 1 }), commandWords('queueRemove', { id: 'a' }), commandWords('queueGo'),

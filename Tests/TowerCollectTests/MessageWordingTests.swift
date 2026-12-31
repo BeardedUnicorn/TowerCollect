@@ -49,6 +49,7 @@ import Testing
             ("presetNotSet", ["what": "card", "preset": "Push", "why": ""]),
             ("tierNotAsAsked", ["asked": 9, "tier": 8]),
             ("waitingForBattle", [:]),
+            ("battleEnded", ["wave": 5001, "killedBy": "Boss", "by": "GAME STATS", "endWave": 5000]), ("endWaveNotDone", ["endWave": 5000, "tries": 3, "why": "The game's menu did not open"]),
             ("battleNotStarted", ["why": "the Workshop tab is showing, and there is no known way from it to the Battle tab"]),
         ]
     }

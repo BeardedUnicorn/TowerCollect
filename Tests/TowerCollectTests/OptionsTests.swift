@@ -270,6 +270,12 @@ import Testing
         // Not started yet, or not known: it is still the one asked for.
         #expect(optionsOnRelaunch(dissonant, done: DoneBefore(battleStarted: true)).dissonant == "defense")
         #expect(optionsOnRelaunch(dissonant, done: nil).dissonant == "defense")
+        // The wave it was to end at goes with it, and is refused for any other battle.
+        let toEnd = try parseOptions(["--auto-start", "--tier", "7", "--dissonant", "defense", "--end-at-wave", "5000"])
+        #expect(toEnd.endWave == 5000 && optionsOnRelaunch(toEnd, done: DoneBefore()).endWave == 5000)
+        #expect(optionsOnRelaunch(toEnd, done: DoneBefore(battleStarted: true, dissonantStarted: true)).endWave == nil)
+        #expect(throws: OptionError.self) { try parseOptions(["--auto-start", "--tier", "7", "--end-at-wave", "5000"]) }
+        for wave in ["1", "100000", "soon"] { #expect(throws: OptionError.self) { try parseOptions(["--auto-start", "--dissonant", "--end-at-wave", wave]) } }
         // A run that asked for nothing of the kind is as it was.
         let plain = try parseOptions(["--auto-restart", "--keep-speed"])
         #expect(optionsOnRelaunch(plain, done: nil).autoRestart && optionsOnRelaunch(plain, done: nil).keepSpeed)

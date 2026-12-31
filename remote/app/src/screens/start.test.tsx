@@ -318,3 +318,43 @@ test('what the battle is played with stands before the queue, for a screen of on
   const side = document.querySelector('.start-side')!;
   expect([...side.children].map((each) => each.querySelector('h3')?.textContent ?? each.querySelector('b')?.textContent)).toEqual(['Presets', 'Queue', 'Record current battle']);
 });
+
+test('a Dissonant run is ended at the wave chosen, which is kept here and in a setup, and is no other battle\'s', () => {
+  const boost = { ...catalog, account: { exportedAt: now, dissonant: [{ tier: 7, tab: 'attack', wave: 2113, boost: 1.89, rows: [{ wave: 2500, gain: 0.17 }, { wave: 3000, gain: 0.4 }] }] } } as unknown as Catalog;
+  const page = show({ agent: agentWith({ setups: [{ id: 'd', name: 'No end', start: { kind: 'dissonant', tier: 7, dissonant: 'attack' } }] }), catalog: boost });
+  const summary = () => screen.getByLabelText('what the button starts').textContent;
+  expect(screen.queryByRole('switch', { name: 'end at a wave' })).toBeNull();
+  press('Dissonant');
+  press(/^Attack/);
+  // Off until it is asked for, and then where the boost stops growing.
+  expect(summary()).not.toContain('ends at');
+  fireEvent.click(screen.getByRole('switch', { name: 'end at a wave' }));
+  expect(summary()).toContain('ends at wave 5,000');
+  press('Wave 3,000');
+  expect(summary()).toContain('ends at wave 3,000');
+  const typed = screen.getByLabelText('end wave');
+  fireEvent.change(typed, { target: { value: '2000' } });
+  expect(screen.getByText('The best so far is wave 2,113: a run ended by then adds nothing.')).toBeTruthy();
+  fireEvent.change(typed, { target: { value: '6000' } });
+  expect(screen.getByText('Nothing more is gained past wave 5,000.')).toBeTruthy();
+  fireEvent.change(typed, { target: { value: '4500' } });
+  press('Start Dissonant Tier 7');
+  expect(sent.at(-1)).toEqual(['start', expect.objectContaining({ kind: 'dissonant', tier: 7, dissonant: 'attack', endWave: 4500 })]);
+  press('Add to queue');
+  expect(sent.at(-1)?.[1]?.setup?.start).toMatchObject({ kind: 'dissonant', endWave: 4500 });
+  // A setup that names none has none, and one is a change to it.
+  press('No end');
+  expect(summary()).not.toContain('ends at');
+  fireEvent.click(screen.getByRole('switch', { name: 'end at a wave' }));
+  expect(summary()).toContain('ends at wave 4,500');
+  expect(screen.getByText('Changed since it was saved as No end.')).toBeTruthy();
+  // A farm is started with none, and the screen is as it was left when it is opened again.
+  press('Battle');
+  press('Start Tier 7');
+  expect(sent.at(-1)?.[1]).not.toHaveProperty('endWave');
+  page.unmount();
+  localStorage.setItem('towercollect.startKind', 'dissonant');
+  show({ agent: agentWith(null), catalog: boost });
+  press('Dissonant');
+  expect(summary()).toContain('ends at wave 4,500');
+});

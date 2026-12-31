@@ -520,3 +520,31 @@ test('the phone keeps History to some runs from a sheet, says how many, and lets
   expect(rows()).toEqual(['30', '20', '10']);
   window.localStorage.clear();
 });
+
+test('the wave the Dissonant run in hand is ended at is changed while it runs, and no other battle has one', () => {
+  sent.length = 0;
+  const run = { ...status, tier: 7, wave: 3200, dissonant: 'Attack', tournament: false, gems: true, demon: true, buying: true };
+  const catalog = { cardPresets: [], upgradePresets: [], updatedAt: now } as unknown as NonNullable<RemoteData['catalog']>;
+  const page = (more: object) => render(<RemoteContext.Provider value={remote({ agent, status: { ...run, ...more }, catalog })}><RunDoes /></RemoteContext.Provider>);
+  const off = page({});
+  fireEvent.click(screen.getByRole('switch', { name: 'end at a wave' }));
+  expect(sent).toEqual([['setEndWave', { endWave: 5000 }]]);
+  off.unmount();
+  sent.length = 0;
+  const on = page({ endWave: 5000 });
+  expect((screen.getByLabelText('end wave') as HTMLInputElement).value).toBe('5000');
+  // Sent as the field is left, and not for each figure typed on the way.
+  const typed = screen.getByLabelText('end wave');
+  fireEvent.change(typed, { target: { value: '4000' } });
+  expect(sent).toEqual([]);
+  fireEvent.blur(typed);
+  expect(sent).toEqual([['setEndWave', { endWave: 4000 }]]);
+  fireEvent.click(screen.getByRole('switch', { name: 'end at a wave' }));
+  expect(sent.at(-1)).toEqual(['setEndWave', {}]);
+  on.unmount();
+  for (const other of [{ dissonant: null }, { tournament: true }]) {
+    const farm = page(other);
+    expect(screen.queryByText('End at a wave')).toBeNull();
+    farm.unmount();
+  }
+});
