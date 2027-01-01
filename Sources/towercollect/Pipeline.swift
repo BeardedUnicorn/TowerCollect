@@ -454,7 +454,7 @@ final class ReadPipeline: @unchecked Sendable {
             // (a lab finished), and the driver reads the list again (`watchPerkBar`).
             if let wave = reading.panelWave, !job.context.tournament,
                bossMisfits.read(trip: trip, battle: job.battle, wave: wave, misfits: reading.bossAloneMisfits, complete: reading.complete,
-                                kept: bossPerkKept.withLock({ $0 })) {
+                                kept: bossPerkKept.withLock({ $0.figure })) {
                 askForPerkList(of: job.battle)
             }
         }

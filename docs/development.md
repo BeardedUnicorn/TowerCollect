@@ -276,7 +276,7 @@ that leaves because it takes the whole battle, or another file, to settle:
 | `running-total` | A total's letter read as a digit or as another letter (`62.895` for `62.89S`), by the battle's own series on both sides. |
 | `outside-its-series` | A total that is a figure and stands out of its battle's rising series (`117.61N` between two of 117M): the one letter that fits, or unread. |
 | `health-suffix` | A wave whose enemies' health is a thousand times under the wave before, its `Q` read as a `q`, where the table then passes its checks. |
-| `checks-pass` | A wave marked incomplete whose values pass every check the reader makes today, with the battle's own Boss health perk. |
+| `checks-pass` | A wave marked incomplete whose values pass every check the reader makes today, with the battle's own Boss health perk, or, where its lists never named the perk, the run's other battles' (since 2027-01-01). |
 | `health-after-end` | The next battle's health on a battle's last row, and the wave on those lines of `health.csv`. |
 | `count-from-stats-csv` | A row without its count, where `stats.csv` or a `lateStats` line has a complete one between the counts either side (`statsJoined`). |
 | `gap-counted` | Wave numbers that nothing counted: added to `wavesUnseenBefore`. |

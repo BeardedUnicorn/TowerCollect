@@ -697,8 +697,10 @@ The panel is a pop-up the tool knows (see Screens), so one left open is closed l
 had to be asked for, because it paused the game for a few seconds at every perk. It was run against the game on 2026-12-03 (a battle met part way: five
 screens, 21 perks) and on 2026-12-04 (perks at waves 192, 300 and 450, each read from the top
 screen right after it was taken, and the list read again at GAME STATS). If the tap opens nothing that names
-a perk, or the panel will not close, the tool says so, keeps the picture, and does not open it
-again that run.
+a perk, the tool says so and keeps the picture. Since 2027-01-01 it taps again ten seconds later, three times in all;
+after that it waits for the next perk (or for the Boss's health on WAVE INFO to ask for the list, see
+[reading.md](reading.md), "When readings are incomplete") and tries once at each. A panel that will not close is left as it is, and the
+list is not opened again in that battle.
 
 ```bash
 ./capture --perks-probe                   # open the list once, print what it shows, close it

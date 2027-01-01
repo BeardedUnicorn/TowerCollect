@@ -6,6 +6,17 @@ until then is moved here, in the words it had there, under the page and the head
 under. A note that says how to read a file an older run left (a column or an event no longer
 written) stays in `files.md`, beside the file.
 
+## 2027-01-01
+
+- **[driving.md](driving.md), "Perks"** (the list of perks not opening)**.** Until 2027-01-01 one tap on the perk bar that opened nothing turned
+  the list off for the rest of the run, the battles after included. In the run of 2026-12-31 11:50 that was the tap at wave 2112
+  of its third battle: no perk was listed from there on, the Boss health perk of that battle and the next was never known,
+  and 2,985 waves were left to the vote and written incomplete. The fourth battle stayed at x5.0, its game speed perk not seen.
+- **[reading.md](reading.md), "Every reading incomplete after a perk".** Until 2027-01-01 the Boss health perk's figure was let go as a
+  battle ended, and a row is judged as it is written: the last row of six battles from 2026-12-28 to 2026-12-31 was
+  written incomplete, every figure on it right. While waves misfitted for the Boss alone, the letter of an enemy's health was still settled by the
+  last complete reading, of wave 2648: from wave 3955 on, 554 rows had "q" where the panel said "Q".
+
 ## 2026-12-30
 
 - **[driving.md](driving.md), "Starting battles"** (a Dissonant run ended at a wave)**.** Until 2026-12-30 a Dissonant run went on until the

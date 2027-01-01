@@ -647,8 +647,12 @@ let massFractionTolerance = 0.0056
 
 
 func rememberReading(_ reading: Reading) {
-    guard reading.complete else { return }
+    // A panel the Boss alone misfits is right but for the perk's figure, so it says where Basic's health is
+    // all the same. (Until 2027-01-01 only a complete reading was taken. The last one was of wave 2648 when
+    // Basic reached 1.00Q at wave 3955, and the "Q" of 554 panels was taken for the "q" nearer to it.)
+    guard reading.complete || reading.bossAloneMisfits else { return }
     if let text = reading.enemies["Basic"], text.count > 1, let value = panelAmount(text[1]) { lastBasicHealth = value }
+    guard reading.complete else { return }
     if let tier = reading.tier, let wave = reading.panelWave {
         // A complete reading has both counters, or the panel showed neither.
         lastSeen = (tier, wave, reading.attackSkips, reading.healthSkips)
@@ -677,10 +681,30 @@ let suffixPowers: [String: Int] = ["": 0, "K": 3, "M": 6, "B": 9, "T": 12, "q": 
 /// The same as numbers, written out so that each is the literal it always was (`pow` need not give it).
 let suffixUnits: [String: Double] = ["": 1, "K": 1e3, "M": 1e6, "B": 1e9, "T": 1e12, "q": 1e15, "Q": 1e18, "s": 1e21, "S": 1e24, "O": 1e27, "N": 1e30, "D": 1e33]
 
-/// What the battle's "Boss health -X%, but boss speed +50%" perk leaves of the Boss's health
-/// (0.29 for -71.0%), from the game's list of perks (Perks.swift); nil until it lists the perk, and
-/// again at a new battle. The driver writes it, and the lanes' cross-checks read it (`cellsAgree`).
-let bossPerkKept = Mutex<Double?>(nil)
+/// What the "Boss health -X%, but boss speed +50%" perk leaves of the Boss's health (0.29 for
+/// -71.0%), from the game's list of perks (Perks.swift).
+struct BossPerk: Sendable {
+    /// As this battle's list says it; nil until the list has the perk, and again at a new battle.
+    private(set) var own: Double? = nil
+    /// As any battle of this run last had it listed.
+    private(set) var last: Double? = nil
+    /// What the Boss is held to: the battle's own figure, and the last one known until its list has
+    /// been read. The figure is the account's (the Improve Trade-off Perks lab's), not the battle's,
+    /// and a Boss without the perk is still twenty times Basic. A row is judged as it is written, and
+    /// a battle's last one waits for its count until the next battle has begun: with the figure let
+    /// go there (until 2027-01-01), the last rows of six battles from 2026-12-28 to 2026-12-31 were written
+    /// incomplete, and so was the wave a perk was taken at, before its list was read.
+    var figure: Double? { own ?? last }
+
+    /// A list of perks has been read: these are its lines.
+    mutating func read(_ lines: [String]) {
+        own = bossHealthKept(in: lines, before: own)
+        last = own ?? last
+    }
+    mutating func newBattle() { own = nil }
+}
+/// The driver writes it, and the lanes' cross-checks read it (`cellsAgree`).
+let bossPerkKept = Mutex(BossPerk())
 
 /// The part of the Boss's health a list of perks, as read, says the Boss health perk leaves.
 /// Nil when no line is that perk, or its figure is not one the perk can have.
@@ -933,7 +957,7 @@ struct Reading: Sendable {
         healthSkips = health
     }
 
-    var complete: Bool { complete(bossHealthKept: bossPerkKept.withLock { $0 }) }
+    var complete: Bool { complete(bossHealthKept: bossPerkKept.withLock { $0.figure }) }
 
     /// The same with the Boss health perk's figure given (`cellsAgree`): for a finished run's rows.
     /// `bossHeld: false` leaves the Boss's health out of what is held (`bossAloneMisfits`).
@@ -954,7 +978,7 @@ struct Reading: Sendable {
     /// times Basic at wave 4753 (out/2026-12-25T05-07-30). The list of perks was not read again
     /// until the next perk was taken, and 37 waves running were left to the vote and written
     /// incomplete. See `BossMisfits`.
-    var bossAloneMisfits: Bool { bossAloneMisfits(bossHealthKept: bossPerkKept.withLock { $0 }) }
+    var bossAloneMisfits: Bool { bossAloneMisfits(bossHealthKept: bossPerkKept.withLock { $0.figure }) }
 
     func bossAloneMisfits(bossHealthKept kept: Double?) -> Bool {
         !complete(bossHealthKept: kept) && complete(bossHealthKept: kept, bossHeld: false)
@@ -997,7 +1021,7 @@ struct Reading: Sendable {
     /// is twice Basic's: 3.65B beside 1.82B at wave 1505 and 3.75B beside 1.87B at wave 1521, on
     /// all 13 waves of the Tier 7 run of 2026-12-07 19:21. Either is taken, so a run recorded
     /// before the update still reads complete when it is read again.
-    var cellsAgree: Bool { cellsAgree(bossHealthKept: bossPerkKept.withLock { $0 }) }
+    var cellsAgree: Bool { cellsAgree(bossHealthKept: bossPerkKept.withLock { $0.figure }) }
 
     /// The same, with `bossHealthKept` the part of the Boss's health the battle's "Boss health
     /// -X%" perk leaves (`bossPerkKept`), when the game's list of perks has it.

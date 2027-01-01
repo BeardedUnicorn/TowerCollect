@@ -14,7 +14,7 @@
 // - `health-suffix`: a wave whose enemies' health is a thousand times under the waves around it,
 //   its "Q" read as a "q", where the table then agrees with itself;
 // - `checks-pass`: a wave marked incomplete whose values pass every check the reader makes today,
-//   with the battle's own Boss health perk;
+//   with the battle's own Boss health perk, or the run's where its lists never named it;
 // - `battle-after-end`, `tournament-tier`, `health-after-end`, `bar-far-from-panel`,
 //   `count-from-stats-csv`, `gap-counted`, `left-not-ended`: see each step.
 //
@@ -439,7 +439,10 @@ struct RunRepair {
 
     /// What the battle's lists of perks say is left of the Boss's health, at any time in it: a perk
     /// once taken stays, and a list may not have been read until long after.
-    private var bossPerks: [Int: Set<Double>] {
+    /// A battle whose lists never named the perk is held to the run's others: the figure is the account's.
+    /// (In the run of 2026-12-31 11:50 the list was not opened again after one missed tap, and two
+    /// battles had the perk with no list to say so.)
+    private func bossPerks() -> (_ battle: Int) -> Set<Double> {
         var found: [Int: Set<Double>] = [:]
         for (_, event) in events("perks") {
             // Only the texts as read: beside each stands the perk's name in the catalogue, which has
@@ -449,21 +452,22 @@ struct RunRepair {
                 if let kept = bossHealthKept(in: texts) { found[battle(event), default: []].insert(kept) }
             }
         }
-        return found
+        let any = found.values.reduce(into: Set<Double>()) { $0.formUnion($1) }
+        return { [found] in found[$0] ?? any }
     }
 
     /// The panel's "Q" read as a "q" by the vote, on every health of the table that has one: the
     /// wave stands a thousand times under the wave before. The table says which of its cells were
     /// read so: it passes its checks with one choice of them.
     private mutating func settleHealthSuffix() {
-        let perks = bossPerks
+        let perks = bossPerks()
         let times: [String: Double] = ["Fast": 1, "Ranged": 1, "Ray": 1, "Tank": 5, "Saboteur": 20, "Commander": 20, "Overcharge": 20, "Protector": 0.6, "Vampire": 2, "Scatter": 2]
         var before: (battle: Int, health: Double)? = nil
         for (place, line) in rows.enumerated() {
             let object = row(line), reading = Reading(row: object), number = battle(object)
             guard let text = reading.enemies["Basic"].flatMap({ $0.count > 1 ? $0[1] : nil }), let health = panelAmount(text) else { continue }
             guard let last = before, last.battle == number, health * 1000 > last.health * 0.4, health * 1000 < last.health * 2.5, text.hasSuffix("q") else {
-                if reading.passes(bossPerks: perks[number] ?? []) { before = (number, health) }
+                if reading.passes(bossPerks: perks(number)) { before = (number, health) }
                 continue
             }
             func larger(_ cell: String) -> String { cell.hasSuffix("q") ? cell.dropLast() + "Q" : cell }
@@ -474,7 +478,7 @@ struct RunRepair {
                 if amount * 100 < factor * health * 1000 { right.enemies[name]?[1] = larger(cell) }
             }
             if let cell = right.enemies["Boss"].flatMap({ $0.count > 1 ? $0[1] : nil }), let amount = panelAmount(cell), amount < health * 1000 { right.enemies["Boss"]?[1] = larger(cell) }
-            guard right.passes(bossPerks: perks[number] ?? []) else { continue }
+            guard right.passes(bossPerks: perks(number)) else { continue }
             for name in enemyNames {
                 guard let was = reading.enemies[name]?[1], let now = right.enemies[name]?[1], was != now else { continue }
                 change("readings.jsonl", line, "enemies/\(name)/health", was: was, now: now, rule: "health-suffix") { object in
@@ -491,7 +495,7 @@ struct RunRepair {
 
     /// A wave marked incomplete is held to the checks the reader makes today.
     private mutating func passChecks() {
-        let perks = bossPerks, rows = rows
+        let perks = bossPerks(), rows = rows
         // A battle with neither skip counter on any wave: the panel does not show them (a Dissonant run
         // without Utility), and its STATS list says none was skipped.
         let counted = rows.contains { row($0)["attackSkips"] != nil || row($0)["healthSkips"] != nil }
@@ -507,7 +511,7 @@ struct RunRepair {
             // total of 99 or 101 is then the panel's rounding (`chancesRoundOff`).
             let beside = [place - 1, place + 1].filter { rows.indices.contains($0) }.map { Reading(row: row(rows[$0])) }
             if beside.contains(where: { $0.ordinaryChances == reading.ordinaryChances }) { reading.chancesRoundOff = true }
-            guard reading.passes(bossPerks: perks[battle(row(line))] ?? []) else { continue }
+            guard reading.passes(bossPerks: perks(battle(row(line)))) else { continue }
             change("readings.jsonl", line, "complete", was: "false", now: "true", rule: "checks-pass") { object in
                 object["complete"] = true
                 if hidden { object["skipCountersShown"] = false }

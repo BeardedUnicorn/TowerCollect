@@ -281,7 +281,7 @@ extension SharedStateTests {
             try? FileManager.default.removeItem(atPath: outDir)
             outDir = folder
             driver.perks = was
-            bossPerkKept.withLock { $0 = nil }
+            bossPerkKept.withLock { $0 = BossPerk() }
         }
         driver.perks = PerkWatch()
         driver.perks.catalogAsked = true
@@ -295,18 +295,143 @@ extension SharedStateTests {
         }
         let first = try #require(read([("Orbs +1", 0.30), ("Boss health -72.4%, but boss", 0.38), ("speed +50%", 0.405)]))
         #expect(first.listed.map { $0.match.perk?.index } == [7, 48])
-        #expect(bossPerkKept.withLock { $0 }.map { abs($0 - 0.276) < 1e-9 } == true)
+        #expect(bossPerkKept.withLock { $0.figure }.map { abs($0 - 0.276) < 1e-9 } == true)
         // A perk gained, and the Boss's row not read: two rows seen, as before.
         let second = try #require(read([("Interest x1.69", 0.30), ("Orbs +1", 0.39)]))
         #expect(second.listed.map { $0.match.perk?.index } == [5, 7, 48])
         #expect(second.new.map { $0.perk.match.perk?.index } == [5])
         #expect(driver.perks.carried == ["Boss Health -70%, but Boss Speed +50%"])
-        #expect(bossPerkKept.withLock { $0 }.map { abs($0 - 0.276) < 1e-9 } == true)
+        #expect(bossPerkKept.withLock { $0.figure }.map { abs($0 - 0.276) < 1e-9 } == true)
         // Seen again, it is no longer one kept from before.
         _ = read([("Interest x1.69", 0.30), ("Orbs +1", 0.39), ("Boss health -72.4%, but boss", 0.47), ("speed +50%", 0.495)])
         #expect(driver.perks.carried.isEmpty && driver.perks.listed.count == 3)
+        // A new battle has no perk yet. The figure is the account's, and stands until a list says another.
         driver.perks.newBattle()
-        #expect(driver.perks.listed.isEmpty && bossPerkKept.withLock { $0 } == nil)
+        #expect(driver.perks.listed.isEmpty)
+        #expect(bossPerkKept.withLock { $0.own } == nil)
+        #expect(bossPerkKept.withLock { $0.figure }.map { abs($0 - 0.276) < 1e-9 } == true)
+        _ = read([("Boss health -73.0%, but boss", 0.30), ("speed +50%", 0.325)])
+        #expect(bossPerkKept.withLock { $0.figure }.map { abs($0 - 0.27) < 1e-9 } == true)
+    }
+
+    /// Runs `body` with the perk list on, a small catalog, and a folder of its own for the pictures.
+    private func withPerks(_ body: () throws -> Void) throws {
+        let was = driver.perks, folder = outDir, perkList = options.perkList, kept = bossPerkKept.withLock { $0 }
+        outDir = NSTemporaryDirectory() + "perk-list-\(UUID().uuidString)"
+        try FileManager.default.createDirectory(atPath: outDir, withIntermediateDirectories: true)
+        defer {
+            pictureWriter.drain()
+            try? FileManager.default.removeItem(atPath: outDir)
+            (outDir, driver.perks, options.perkList) = (folder, was, perkList)
+            bossPerkKept.withLock { $0 = kept }
+        }
+        (driver.perks, options.perkList) = (PerkWatch(), true)
+        bossPerkKept.withLock { $0 = BossPerk() }
+        driver.perks.catalogAsked = true
+        driver.perks.catalog = PerkCatalog(perks: [Perk(index: 7, pool: "standard", name: "Orbs +1", maxLevel: 2)])
+        try body()
+    }
+    private func read(_ looks: [Look]) -> PerkListRead? {
+        withScriptedGame(looks, answering: true) {
+            readPerkList(from: look([], panel: false), opener: CGPoint(x: 321, y: 60), where: "battle") { !$0.words.contains { $0.text == "Perks" } }
+        }.result
+    }
+
+    /// 2027-01-01 01:45, wave 2112 of the run of 2026-12-31 11:50: one tap on the bar opened nothing,
+    /// and the list was not opened again for the rest of that battle nor in the next. The Boss health
+    /// perk of each was never listed, and 2,985 waves were written incomplete for it.
+    @Test func aTapThatOpensNothingIsMadeAgainAndNotAtOnce() throws {
+        try withPerks {
+            let bare = look([], panel: false)
+            driver.perks.listDue = true
+            #expect(read([bare]) == nil)
+            #expect(!driver.perks.listGivenUp)
+            #expect(!perkListDue(now: Date()))
+            #expect(perkListDue(now: Date().addingTimeInterval(11)))
+            // The list opened: nothing is due, and the misses are forgotten.
+            #expect(read([bare, look([("Orbs +1", 0.30)]), bare])?.listed.count == 1)
+            #expect(!perkListDue(now: Date().addingTimeInterval(11)) && driver.perks.listMisses == 0)
+        }
+    }
+
+    @Test func aBarThatOpensNothingThreeTimesIsLeftUntilTheNextPerk() throws {
+        try withPerks {
+            let bare = look([], panel: false), later = Date().addingTimeInterval(60)
+            driver.perks.listDue = true
+            for miss in 1...3 {
+                #expect(perkListDue(now: later), "before miss \(miss)")
+                #expect(read([bare]) == nil)
+            }
+            #expect(!perkListDue(now: later))
+            // The next perk is given one try, not three.
+            driver.perks.listDue = true
+            #expect(perkListDue(now: Date()))
+            _ = read([bare])
+            #expect(!perkListDue(now: later) && !driver.perks.listGivenUp)
+        }
+    }
+
+    /// A list that would not close is left alone for that battle, and not for the run.
+    @Test func aNewBattleOpensTheListAgain() throws {
+        try withPerks {
+            driver.perks.listGivenUp = true
+            _ = driver.perks.listMissed(at: .distantFuture)
+            driver.perks.newBattle()
+            driver.perks.listDue = true
+            #expect(perkListDue() && driver.perks.listMisses == 0)
+        }
+    }
+
+    /// Wave 4744 of 2026-12-31 11:50, the last of its battle: its row waited for a count until the
+    /// next battle had begun, and was held then to a battle with no Boss health perk. Six battles of
+    /// 2026-12-28 to 2026-12-31 lost their last row so.
+    @Test func aBattlesLastReadingIsCompleteWhenItIsWrittenInTheNext() throws {
+        try withPerks {
+            let last = waveUnderTheBossPerk4744()
+            #expect(!last.complete)
+            bossPerkKept.withLock { $0.read(["Boss health - 73.5%, but boss speed +50%"]) }
+            #expect(last.complete)
+            driver.perks.newBattle()
+            #expect(last.complete)
+        }
+    }
+
+    /// With the perk's figure not known, the waves that misfit for it alone still say where Basic's
+    /// health is. At wave 3955 of 2027-01-01 the last complete reading was 1,300 waves old, and the
+    /// whole panel's "Q" was taken for a "q" to be near it.
+    @Test func aReadingTheBossAloneMisfitsStillAnchorsTheSuffix() throws {
+        try withPerks {
+            defer { readerMemory.forget() }
+            readerMemory.forget()
+            var reading = waveUnderTheBossPerk4744()
+            #expect(reading.bossAloneMisfits)
+            rememberReading(reading)
+            #expect(lastBasicHealth == panelAmount("11.99Q"))
+            // The wave and the counters are still taken from a complete reading only.
+            #expect(lastSeen == nil)
+            // And one wrong somewhere else says nothing.
+            readerMemory.forget()
+            reading.enemies["Tank"]![1] = "51.96Q"
+            rememberReading(reading)
+            #expect(lastBasicHealth == nil)
+        }
     }
 }
+}
+
+/// Wave 4744 of the run of 2026-12-31 11:50 (Tier 7), as its row has it: the Boss under "Boss health
+/// -73.5%" and "bosses have x8 health", 42.4 times Basic.
+func waveUnderTheBossPerk4744() -> Reading {
+    var reading = Reading()
+    (reading.tier, reading.panelWave) = (7, 4744)
+    (reading.activeEnemies, reading.spawnRate, reading.attackSkips, reading.healthSkips) = (43, 49, 1514, 1320)
+    reading.enemies = [
+        "Basic": ["36%", "11.99Q", "113.01B", "5.15", "1.83"], "Fast": ["21%", "11.99Q", "113.01B", "20.06", "1.83"],
+        "Tank": ["20%", "59.96Q", "113.01B", "3.09", "8.89"], "Ranged": ["19%", "11.99Q", "339.05B", "6.17", "1.83"],
+        "Boss": ["0%", "508.50Q", "113.01B", "3.09", "22.67"], "Protector": ["4%", "7.19Q", "113.01B", "2.06", "3.66"],
+        "Vampire": ["33%", "23.98Q", "113.01B", "2.06", "348.80"], "Scatter": ["33%", "23.98Q", "56.50B", "3.09", "348.80"],
+        "Ray": ["33%", "11.99Q", "226.03B", "2.06", "872.00"], "Saboteur": ["0%", "239.85Q", "0.00", "10.81", "1744.00"],
+        "Commander": ["0%", "239.85Q", "0.00", "1.03", "1744.00"], "Overcharge": ["0%", "239.85Q", "464.77", "1.03", "1744.00"],
+    ]
+    return reading
 }

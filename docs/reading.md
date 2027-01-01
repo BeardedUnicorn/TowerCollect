@@ -463,6 +463,9 @@ on it. A minute of nothing known still ends the run, as before.
   The figure itself can move in a battle: a level of the Improve Trade-off Perks lab that finishes raises the perks the
   battle holds at once. Since 2026-12-25, when two waves running read complete but for the Boss's health, the list of
   perks is read again (the film of it, as after a perk; not again within a hundred waves unless the figure has changed).
+  Since 2027-01-01 a battle whose list has not given the figure yet is held to the one the run's battles last had: it is
+  your labs' figure, not the battle's. So the waves before a new perk's list is read are complete, and so is a battle's
+  last row, which is often written once the next battle has begun.
 - **The matcher passes everything to the vote:** the window size has changed. Rebuild the templates.
 - **A panel with no skip counters.** A Dissonant run without Utility (game build 1326, 2026-12-17)
   showed no Enemy Attack Level Skip or Enemy Health Level Skip row in WAVE INFO's footer. Since

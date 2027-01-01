@@ -292,6 +292,24 @@ func waveFifteenTwentyOne() -> Reading {
         #expect(!reading.bossAloneMisfits(bossHealthKept: before))
     }
 
+    /// Waves 2650 (battle 3) and 441 (battle 4) of the run of 2026-12-31 11:50, the first after the
+    /// Boss health perk in each: 5.3 times Basic, by -73.5%.
+    @Test func aBossUnderThePerkOfAnotherBattlesListAgrees() {
+        let figure = bossHealthKept(in: ["Boss health - 73.5%, but boss speed +50%"])
+        for (basic, tank, boss, part, twice, twenty) in [("3.10q", "15.50q", "16.44q", "1.86q", "6.20q", "62.03q"), ("2.80B", "14.00B", "14.84B", "1.68B", "5.60B", "56.01B")] {
+            var reading = waveUnderTheBossPerk4744()
+            for name in ["Basic", "Fast", "Ranged", "Ray"] { reading.enemies[name]![1] = basic }
+            for name in ["Vampire", "Scatter"] { reading.enemies[name]![1] = twice }
+            for name in ["Saboteur", "Commander", "Overcharge"] { reading.enemies[name]![1] = twenty }
+            (reading.enemies["Tank"]![1], reading.enemies["Boss"]![1], reading.enemies["Protector"]![1]) = (tank, boss, part)
+            #expect(!reading.complete(bossHealthKept: nil))
+            #expect(reading.complete(bossHealthKept: figure), "\(boss)")
+            // A digit misread in the Boss's cell is still seen.
+            reading.enemies["Boss"]![1] = boss.replacingOccurrences(of: "4.84", with: "4.34").replacingOccurrences(of: "6.44", with: "5.44")
+            #expect(!reading.complete(bossHealthKept: figure))
+        }
+    }
+
     /// In 14 rows of 2026-12-14 to 2026-12-20 the bar read 777 at wave 414 and 8862 at wave 2911.
     @Test func aBarWaveFarFromThePanelsIsNotTaken() {
         var reading = waveThree()

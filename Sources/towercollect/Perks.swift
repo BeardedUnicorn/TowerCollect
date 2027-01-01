@@ -604,8 +604,12 @@ struct PerkWatch: Sendable {
     /// again for one of these: a name misread once would cost a second film at every read.
     var carried: Set<String> = []
     var listDue = false
-    /// Set when the list would not open, or would not close: it is not tried again this run.
+    /// Set when the list would not close: it is not opened again in this battle.
     var listGivenUp = false
+    /// The taps running that opened no list, and when the next may be made (`listMissed`).
+    private(set) var listMisses = 0
+    private(set) var listNotBefore: Date? = nil
+    static let listTries = 3
     /// The catalog, or nil when perks.json is missing: perks are then recorded as read.
     var catalog: PerkCatalog? = nil
     var catalogAsked = false
@@ -626,12 +630,28 @@ struct PerkWatch: Sendable {
     /// Whether the list, as last read, has the perk the game numbers so.
     func has(_ index: Int) -> Bool { listed.contains { $0.match.perk?.index == index } }
 
+    /// The tap opened no list. It is made again ten seconds on, three times in all; then the list
+    /// waits for the next thing that asks for it (a perk taken, the Boss's health), which has one try.
+    /// Gives back whether it is to be made again. (Until 2027-01-01 one such tap ended the reading of
+    /// perks for the run: at wave 2112 of the run of 2026-12-31 11:50 the game took no notice of
+    /// one, and no perk of that battle from there on, nor of the next, was listed. With the Boss health
+    /// perk of each not known, 2,985 waves were written incomplete.)
+    mutating func listMissed(at now: Date) -> Bool {
+        listMisses += 1
+        listDue = listMisses < Self.listTries
+        listNotBefore = listDue ? now.addingTimeInterval(10) : nil
+        return listDue
+    }
+    /// The list opened: whatever asked for it has been answered.
+    mutating func listOpened() { (listDue, listMisses, listNotBefore) = (false, 0, nil) }
+
     mutating func newBattle() {
         bar.newBattle()
+        listOpened()
+        listGivenUp = false
         listed = []
         carried = []
-        bossPerkKept.withLock { $0 = nil }
-        listDue = false
+        bossPerkKept.withLock { $0.newBattle() }
         choiceDue = false
         choiceSaid = false
         choiceNotBefore = nil
@@ -704,7 +724,10 @@ func watchPerkBar(in image: CGImage) {
 
 /// Whether the list should be read now (--perk-list): the bar has moved since it last was.
 /// (Not with a perk waiting: a tap on the bar then opens the choice, not the list.)
-func perkListDue() -> Bool { options.perkList && driver.perks.listDue && !driver.perks.listGivenUp && !driver.perks.choiceDue && !driver.tournament.isTournament }
+func perkListDue(now: Date = Date()) -> Bool {
+    options.perkList && driver.perks.listDue && !driver.perks.listGivenUp && !driver.perks.choiceDue && !driver.tournament.isTournament
+        && (driver.perks.listNotBefore.map { now >= $0 } ?? true)
+}
 
 /// Whether the choice should be opened for the player now: the bar says "New Perk".
 func perkChoiceDue(now: Date = Date()) -> Bool {
@@ -843,10 +866,11 @@ private func filmPerkList(from seen: Look, catalog: PerkCatalog, ignoring alread
 /// it shows new or changed is what was taken. If it shows nothing new, or the list has not been
 /// read yet, or `full`, every screen is read, top to end, and the list left at its top again.
 ///
-/// Nothing in the list is tapped. If the tap opens nothing that names a perk (and `finalTry`),
-/// or the list will not close, it is said, recorded, and not tried again this run.
+/// Nothing in the list is tapped. If the tap opens nothing that names a perk, it is said, recorded,
+/// and made again a little later (`PerkWatch.listMissed`). If the list will not close, it is said,
+/// and not opened again in the battle.
 @discardableResult
-func readPerkList(from first: Look, opener: CGPoint, where place: String, verbose: Bool = false, finalTry: Bool = true, full: Bool = false,
+func readPerkList(from first: Look, opener: CGPoint, where place: String, verbose: Bool = false, full: Bool = false,
                   pickedByPlayer: Bool = false, back: (Look) -> Bool) -> PerkListRead? {
     let catalog = perkCatalog()
     // What the screen already says that reads like a perk (a free upgrade's notice) is not the list's.
@@ -895,7 +919,7 @@ func readPerkList(from first: Look, opener: CGPoint, where place: String, verbos
             if let after = look(), back(after) { return PerkListRead([], after: driver.perks.listed) }
         }
         driver.perks.listGivenUp = true
-        print(timePrefix(stamp()) + warning("Perks: a choice of perks was open and would not close. It is left as it is, and the list is not opened again this run."))
+        print(timePrefix(stamp()) + warning("Perks: a choice of perks was open and would not close. It is left as it is, and the list is not opened again in this battle."))
         return PerkListRead([], after: driver.perks.listed)
     }
     let panelOpened = seen.popUp?.popUp.name == "Perks"
@@ -963,18 +987,17 @@ func readPerkList(from first: Look, opener: CGPoint, where place: String, verbos
     recordEvent("perks", fields)
     if listed.isEmpty, panelOpened {
         // The panel, with no row: the battle has no perk yet.
-        driver.perks.listDue = false
+        driver.perks.listOpened()
         print(timePrefix(stamp()) + paint("✦ Perks: the list is empty: no perk has been taken yet.", .dim))
     } else if listed.isEmpty {
-        if finalTry {
-            driver.perks.listGivenUp = true
-            print(timePrefix(stamp()) + warning("Perks: the tap opened nothing that names a perk" + (files.isEmpty ? "" : " (a picture was kept)") + ". The list is not tried again this run; the bar is still watched."))
-        }
+        let again = driver.perks.listMissed(at: Date())
+        print(timePrefix(stamp()) + warning("Perks: the tap opened nothing that names a perk" + (files.isEmpty ? "" : " (a picture was kept)")
+            + "." + (closedBy == nil || place != "battle" ? "" : again ? " It is made again in ten seconds." : " The list is tried again at the next perk.")))
     } else {
         driver.perks.listed = listed
         driver.perks.carried = Set(unseen.map(\.match.name))
-        bossPerkKept.withLock { $0 = bossHealthKept(in: listed.map(\.match.raw), before: $0) }
-        driver.perks.listDue = false
+        bossPerkKept.withLock { $0.read(listed.map(\.match.raw)) }
+        driver.perks.listOpened()
         let news = read.new.map { $0.perk.match.raw + ($0.was.map { " (was \($0))" } ?? "") }
         print(timePrefix(stamp()) + paint("✦ Perks: \(listed.count) kind\(listed.count == 1 ? "" : "s") listed" + (news.isEmpty ? "" : "; new: " + news.joined(separator: "; ") + (pickedByPlayer ? ", taken by the player" : autoPick.map { $0 ? ", taken by the game" : ", taken by the player" } ?? "")), .bold, .cyan)
               + paint(unseen.isEmpty ? "" : "  (not seen on this read, kept from before: \(unseen.map(\.match.raw).joined(separator: "; ")))", .dim)
@@ -983,7 +1006,7 @@ func readPerkList(from first: Look, opener: CGPoint, where place: String, verbos
     if closedBy == nil {
         driver.perks.listGivenUp = true
         sawScreen(now.screen, image: now.image)
-        print(timePrefix(stamp()) + warning("Perks: the list would not close. It is left as it is and not opened again this run."))
+        print(timePrefix(stamp()) + warning("Perks: the list would not close. It is left as it is and not opened again in this battle."))
     }
     return listed.isEmpty && !panelOpened ? nil : read
 }

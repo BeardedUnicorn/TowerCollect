@@ -97,6 +97,32 @@ import Testing
         #expect(repaired().changes.map(\.rule) == ["checks-pass"])
     }
 
+    /// The run of 2026-12-31 11:50: its first battle's list named the Boss health perk, and in two
+    /// later ones the list was never opened. Theirs is the same account's.
+    @Test func aBattleWhoseListWasNeverReadIsHeldToTheRunsOtherLists() {
+        func under(_ wave: Int, _ second: Int, _ suffix: String, battle: Int = 2) -> [String: Any] {
+            var object = row(wave, second: second, battle: battle, more: ["complete": false]), enemies = object["enemies"] as! [String: [String: String]]
+            for name in ["Basic", "Fast", "Ranged", "Ray"] { enemies[name]!["health"] = "1.00" + suffix }
+            for name in ["Saboteur", "Commander", "Overcharge"] { enemies[name]!["health"] = "20.00" + suffix }
+            for name in ["Vampire", "Scatter"] { enemies[name]!["health"] = "2.00" + suffix }
+            (enemies["Tank"]!["health"], enemies["Protector"]!["health"], enemies["Boss"]!["health"]) = ("5.00" + suffix, "600.00q", "5.30Q")
+            object["enemies"] = enemies
+            return object
+        }
+        write("readings.jsonl", [under(3, 1, "Q"), under(4, 2, "q")])
+        #expect(repaired().changes.isEmpty)
+        func list(_ cut: String, battle: Int) -> [String: Any] {
+            ["at": "2026-12-19T13-19-00-000", "battle": battle, "kind": "perks", "active": [["perk": "Boss Health -70%, but Boss Speed +50%", "raw": "Boss health - \(cut)%, but boss speed +50%"]]]
+        }
+        write("events.jsonl", [list("73.5", battle: 1)])
+        let after = objects(repaired().lines("readings.jsonl"))
+        #expect(after.map { $0["complete"] as? Bool } == [true, true])
+        #expect((after[1]["enemies"] as? [String: [String: String]])?["Basic"]?["health"] == "1.00Q")
+        // A battle whose own list says another figure is held to its own.
+        write("events.jsonl", [list("73.5", battle: 1), list("60.0", battle: 2)])
+        #expect(repaired().changes.isEmpty)
+    }
+
     @Test func enemyHealthAThousandTimesUnderTheWaveBeforeHasItsLetterPutRight() {
         func with(_ wave: Int, _ second: Int, _ basic: String, _ five: String, _ twenty: String, _ part: String, _ twice: String, complete: Bool) -> [String: Any] {
             var object = row(wave, second: second, more: ["complete": complete]), enemies = object["enemies"] as! [String: [String: String]]
